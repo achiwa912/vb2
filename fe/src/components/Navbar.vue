@@ -90,10 +90,10 @@ function goWords() {
           </span>
           <span class="flex flex-col">
 	    <div v-if="route.path !== '/' && booksStore.isLocal" class="text-[12px] text-info bg-info/5 border border-info/60 px-1.5 rounded-full italic">
-              local data
+              offline
 	    </div>
 	    <div v-if="booksStore.hasPend.size > 0" class="text-[12px] font-bold text-warning bg-warning/5 border border-warning/60 px-1.5 rounded-full italic mt-1">
-              need sync
+              unsync
 	    </div>
           </span>
 	  
