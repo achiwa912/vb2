@@ -40,7 +40,7 @@ export const useBooksStore = defineStore('books', () => {
   const newWordsCap = ref<number>(20)
   const loggingOut = ref<boolean>(false)
   const isLoading = ref<number>(0)  // this is counter now! (was boolean)
-  const isOffline = ref<boolean>(false)
+  const isLocal = ref<boolean>(false)
   const hasPend = ref<Set<number>>(new Set())  // books with dirty cache
   
   const route = useRoute()
@@ -63,7 +63,7 @@ export const useBooksStore = defineStore('books', () => {
     newWordsCap.value = 20
     loggingOut.value = false
     isLoading.value = 0
-    isOffline.value = false
+    isLocal.value = false
     hasPend.value = new Set()
   }
 
@@ -100,10 +100,10 @@ export const useBooksStore = defineStore('books', () => {
       } catch (err) {
 	console.log('fetchBooks - loading from cache failed.', err)
       }
-      isOffline.value = true
+      isLocal.value = true
       return
     }
-    isOffline.value = false
+    isLocal.value = false
     books.value = data!.books
     localStorage.setItem(cKey, JSON.stringify(books.value))
   }
@@ -133,11 +133,11 @@ export const useBooksStore = defineStore('books', () => {
       } catch {
 	console.log('fetchWords - loading from cache failed.')
       }
-      isOffline.value = true
+      isLocal.value = true
       return
     }
     words.value = data!.words
-    isOffline.value = false
+    isLocal.value = false
     return
   }
 
@@ -307,21 +307,21 @@ export const useBooksStore = defineStore('books', () => {
 	  } else if (res.response.status == 400) { // client bug?
 	    return 'continue'
 	  }
-	  isOffline.value = true
+	  isLocal.value = true
 	  return 'stop'
 	}
 	data = res.data
       } catch (err) {
 	// network error comes here?
 	console.log('syncBook - exception while syncing with server', err)
-	isOffline.value = true
+	isLocal.value = true
 	return 'stop'
       } finally {
 	isLoading.value--
       }
       if (!data) {
 	console.log('syncBook - no data in response from server')
-	isOffline.value = true
+	isLocal.value = true
 	return 'stop'
       }
 
@@ -365,7 +365,7 @@ export const useBooksStore = defineStore('books', () => {
       } else {
 	hasPend.value.delete(targetId)  // remove from dirty set
       }
-      isOffline.value = false
+      isLocal.value = false
       return 'ok'
     })
   }
@@ -911,5 +911,5 @@ export const useBooksStore = defineStore('books', () => {
     return { ss, logList, isDirty }
   }
   
-  return { books, words, pracs, activeBookId, pracDir, fetchBooks, fetchWords, syncBook, loadCacheBook, addBook, editBook, deleteBook, addWord, editWord, deleteWord, id2ixWord, id2ixBook, wordsNoPrac, lastSyncTime, isNextDayOrLater, createWordsNoPrac, updateDueCounters, userId, reset, prepDemo, updateSnapshot, syncPendAll, syncPending, pracCounter, infoMem, infoTried, newWordsCap, loggingOut, isLoading, isOffline, createHasPend, hasPend, flushPend, saveBook }
+  return { books, words, pracs, activeBookId, pracDir, fetchBooks, fetchWords, syncBook, loadCacheBook, addBook, editBook, deleteBook, addWord, editWord, deleteWord, id2ixWord, id2ixBook, wordsNoPrac, lastSyncTime, isNextDayOrLater, createWordsNoPrac, updateDueCounters, userId, reset, prepDemo, updateSnapshot, syncPendAll, syncPending, pracCounter, infoMem, infoTried, newWordsCap, loggingOut, isLoading, isLocal, createHasPend, hasPend, flushPend, saveBook }
 })

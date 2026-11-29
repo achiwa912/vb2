@@ -88,10 +88,15 @@ function goWords() {
           <span v-if="route.path.startsWith('/demo')" class="sm:hidden text-[12px] font-bold text-error bg-error/5 border border-error/60 px-1.5 py-0.5 rounded-full italic ml-2">
             Demo
           </span>
-          <span v-if="booksStore.isOffline" class="text-[12px] text-info bg-info/5 border border-info/60 px-1.5 py-0.5 rounded-full italic">
-            offline
+          <span class="flex flex-col">
+	    <div v-if="route.path !== '/' && booksStore.isLocal" class="text-[12px] text-info bg-info/5 border border-info/60 px-1.5 rounded-full italic">
+              local data
+	    </div>
+	    <div v-if="booksStore.hasPend.size > 0" class="text-[12px] font-bold text-warning bg-warning/5 border border-warning/60 px-1.5 rounded-full italic mt-1">
+              need sync
+	    </div>
           </span>
-      
+	  
           <!-- Breadcrumbs -->
           <div v-if="route.path.includes('/prac')" class="flex items-center text-sm mx-6">
             <div>
