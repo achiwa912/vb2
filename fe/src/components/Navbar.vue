@@ -1,6 +1,7 @@
 <!-- eslint-disable vue/multi-word-component-names -->
 <script setup lang="ts">
 import { computed } from 'vue'
+import { CloudOff, CloudUpload } from '@lucide/vue';
 import { useRouter, useRoute } from 'vue-router'
 import { useBooksStore } from '@/stores/books'
 import { useUserStore } from '@/stores/user'
@@ -88,17 +89,15 @@ function goWords() {
           <span v-if="route.path.startsWith('/demo')" class="sm:hidden text-[12px] font-bold text-error bg-error/5 border border-error/60 px-1.5 py-0.5 rounded-full italic ml-2">
             Demo
           </span>
-          <span class="flex flex-col">
-	    <div v-if="route.path !== '/' && booksStore.isLocal" class="text-[12px] text-info bg-info/5 border border-info/60 px-1.5 rounded-full italic">
-              offline
-	    </div>
-	    <div v-if="booksStore.hasPend.size > 0" class="text-[12px] font-bold text-warning bg-warning/5 border border-warning/60 px-1.5 rounded-full italic mt-1">
-              unsync
-	    </div>
-          </span>
+	  <div v-if="booksStore.hasPend.size > 0" class="text-warning">
+            <CloudUpload />
+	  </div>
+	  <div v-if="route.path !== '/' && booksStore.isLocal" class="text-info">
+            <CloudOff />
+	  </div>
 	  
           <!-- Breadcrumbs -->
-          <div v-if="route.path.includes('/prac')" class="flex items-center text-sm mx-6">
+          <div v-if="route.path.includes('/prac')" class="flex items-center text-sm mx-2">
             <div>
               <span class="text-base-content/30">></span>
               <span @click="goWords" class="cursor-pointer ml-2">{{ activeBook?.name }}</span>
