@@ -614,6 +614,7 @@ export const useBooksStore = defineStore('books', () => {
     infoMem: number
     infoTried: number
     newWordsCap: number
+    isLocal: boolean
   }
 
   function expireOldSessions(sessions: SessionRecord[]): SessionRecord[] {
@@ -654,6 +655,7 @@ export const useBooksStore = defineStore('books', () => {
       infoMem: infoMem.value,
       infoTried: infoTried.value,
       newWordsCap: newWordsCap.value,
+      isLocal: isLocal.value,
     }
     localStorage.setItem(`vb2:${sessionId}:snapshot`, JSON.stringify(snapshot))
   }
@@ -826,6 +828,7 @@ export const useBooksStore = defineStore('books', () => {
       infoMem.value = ss.infoMem
       infoTried.value = ss.infoTried
       newWordsCap.value = ss.newWordsCap
+      isLocal.value = ss.isLocal
       await cacheSnap(ss, isDirty)  // generate cache from snapshot if reload
     }
     pracCounter.value = 0
