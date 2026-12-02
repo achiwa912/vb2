@@ -4,6 +4,7 @@ import type { components } from '@/types/api'
 import { client } from '@/api/client'
 import { useUserStore } from '@/stores/user'
 import { useRoute } from 'vue-router'
+import { getRecord, putRecord, deleteRecord, listPendingBookIds } from '@/lib/cache'
 
 type BookSchema = components['schemas']['BookSchema']
 type WordSchema = components['schemas']['WordSchema']
@@ -125,10 +126,11 @@ export const useBooksStore = defineStore('books', () => {
     if (error) {
       console.log('fetchWords - loading from server failed.  Using cache.')
       try {
-	const raw = localStorage.getItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${id}`)
-	if (raw) {
-	  const cr: CacheRecord = JSON.parse(raw)
+	const cr: CacheRecord  | undefined = await getRecord(userId.value, id)
+	if (cr) {
 	  words.value = cr.words
+	} else {
+	  console.log('fetchWords - loading from cache failed.')
 	}
       } catch {
 	console.log('fetchWords - loading from cache failed.')
@@ -142,26 +144,9 @@ export const useBooksStore = defineStore('books', () => {
   }
 
   // create hasPend from booksCache
-  function createHasPend() {
-    for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:`)) {
-	const bid = Number(key.split(':')[5]) // book id
-	try {
-	  const raw = localStorage.getItem(key)
-	  if (raw) {
-	    const cr: CacheRecord = JSON.parse(raw)
-	    if (cr.hasPend) {
-	      hasPend.value.add(bid)
-	    }
-	  } else {  // doesn't have a value
-	    localStorage.removeItem(key)
-	  }
-	} catch (err) {
-	  console.log(`createHasPend - failed with key: ${key}`, err)
-	  continue
-	}
-      }
-    }
+  async function createHasPend() {
+    if (userId.value === null) return
+    hasPend.value = new Set(await listPendingBookIds(userId.value))
   }
   
   // flush all dirty books (ie, in hasPend)
@@ -177,51 +162,42 @@ export const useBooksStore = defineStore('books', () => {
 
   // save book (activeBookId) pinia to cache
   async function saveBook() {
-    if (!activeBookId.value) return true  // no book to save
+    if (!activeBookId.value || !userId.value) return true  // no book to save
 
     const lockName = `vb2:${userId.value}:sync:${activeBookId.value}`
     return await navigator.locks.request(lockName, async () => {
-      let raw = null
+      let cr: CacheRecord | undefined
       try {
-	raw = localStorage.getItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${activeBookId.value}`)
+	cr = await getRecord(userId.value, activeBookId.value)
       } catch (err) {
-	console.log(`saveBook: localStorage.getItem failed for vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${activeBookId.value}`, err)
-	return false // read error from localStorage
+	console.log(`saveBook: getRecord failed for [${userId.value}, ${activeBookId.value}]`, err)
+	return false // read error from indexedDB
       }
-      if (raw) {
-	try {
-	  const cr: CacheRecord = JSON.parse(raw)
-	  const wordIds = new Set(words.value.map(w => w.id))
-	  const filterOrphans = wordIds.size > 0  // empty list = not loaded (or last word deleted), so don't filter
-	  const toAdd: PracticeSchema[] = []
-	  for (const cp of cr.pracs) {
-	    if (filterOrphans && !wordIds.has(cp.word_id)) continue  // word deleted
-	    const mix = pracs.value.findIndex(p => p.word_id == cp.word_id && p.direction == cp.direction)
-	    if (mix === -1) {
-              toAdd.push({ ...cp })
-	    } else if (ts(cp.last_edited) > ts(pracs.value[mix]!.last_edited)) {
-              pracs.value[mix] = { ...cp }
-	    }
+      if (cr) {
+	const wordIds = new Set(words.value.map(w => w.id))
+	const filterOrphans = wordIds.size > 0  // empty list = not loaded (or last word deleted), so don't filter
+	const toAdd: PracticeSchema[] = []
+	for (const cp of cr.pracs) {
+	  if (filterOrphans && !wordIds.has(cp.word_id)) continue  // word deleted
+	  const mix = pracs.value.findIndex(p => p.word_id == cp.word_id && p.direction == cp.direction)
+	  if (mix === -1) {
+            toAdd.push({ ...cp })
+	  } else if (ts(cp.last_edited) > ts(pracs.value[mix]!.last_edited)) {
+            pracs.value[mix] = { ...cp }
 	  }
-	  pracs.value.push(...toAdd)
-	} catch (err) {
-	  console.log(`saveBook - JSON parse error`, err)
 	}
+	pracs.value.push(...toAdd)
       }
       const crec: CacheRecord = {
 	bookId: activeBookId.value!,
-	hasPend: hasPend.value.has(activeBookId.value!),
+	hasPend: hasPend.value.has(activeBookId.value!) || (cr?.hasPend ?? false),
 	words: words.value,
 	pracs: pracs.value
       }
       try {
-	localStorage.setItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${activeBookId.value}`, JSON.stringify(crec))
+	await putRecord(userId.value!, activeBookId.value!, crec)
       } catch (err) {
-	if (err instanceof DOMException && err.name === 'QuotaExceededError') {
-	  console.log('saveBook: localStorage quota exceeded', err)
-	} else {
-	  console.log('saveBook: localStorage.setItem failed', err)
-	}
+	console.log('saveBook: putRecord failed', err)
 	return false
       }
       return true
@@ -270,18 +246,18 @@ export const useBooksStore = defineStore('books', () => {
     return await navigator.locks.request(lockName, async () => {
     
       if (!targetId) return 'ok'
-      const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${targetId}`
+      // const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${targetId}`
 
       let pushed: PracticeSchema[]
       if (targetId == activeBookId.value) {
 	pushed = pracs.value.map((p) => ({...p}))  // use books.pracs
       } else {
-	let cr: CacheRecord | null = null
+	let cr: CacheRecord | undefined
 	try {
-	  const raw = localStorage.getItem(cKey)
-	  if (raw) cr = JSON.parse(raw)
+	  cr = await getRecord(userId.value, targetId)
 	} catch (err) {
 	  console.log('syncBook - cache read failed', err)
+	  return 'continue'
 	}
 	if (!cr) {
 	  hasPend.value.delete(targetId)
@@ -302,7 +278,8 @@ export const useBooksStore = defineStore('books', () => {
 	  console.log('syncBook - error sync with server', res.error)
 	  if (res.response.status == 404) {
 	    hasPend.value.delete(targetId)
-	    localStorage.removeItem(cKey) // cache not needed anyway
+	    //localStorage.removeItem(cKey)
+	    await deleteRecord(userId.value!, targetId)  // cache not needed anyway
 	    return 'ok'  // 404 not found
 	  } else if (res.response.status == 400) { // client bug?
 	    return 'continue'
@@ -326,10 +303,9 @@ export const useBooksStore = defineStore('books', () => {
       }
 
       // might be a whole new world
-      let stored: CacheRecord | null = null
+      let stored: CacheRecord | undefined
       try { // someone might have saved to cache
-	const raw = localStorage.getItem(cKey)
-	if (raw) stored = JSON.parse(raw)
+	stored = await getRecord(userId.value!, targetId)
       } catch (err) {
 	console.log('syncBook - cache re-read error', err)
       }
@@ -353,7 +329,7 @@ export const useBooksStore = defineStore('books', () => {
 	  words: data.words,
 	  pracs: merged,
 	}
-	localStorage.setItem(cKey, JSON.stringify(cr))
+	await putRecord(userId.value!, targetId, cr)
       } catch (err) {
 	console.log('syncBook - cache write failed', err)
       }
@@ -371,15 +347,14 @@ export const useBooksStore = defineStore('books', () => {
   }
 
   // load activeBookId book from cache
-  function loadCacheBook() {
+  async function loadCacheBook() {
     const bid = activeBookId.value
     if (!bid) return false
     
-    const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${bid}`
+    //const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${bid}`
     try {
-      const raw = localStorage.getItem(cKey)
-      if (raw) {
-	const cr: CacheRecord = JSON.parse(raw)
+      const cr: CacheRecord | undefined = await getRecord(userId.value!, bid)
+      if (cr) {
 	words.value = cr.words
 	pracs.value = cr.pracs
 	if (cr.hasPend) {
@@ -668,9 +643,10 @@ export const useBooksStore = defineStore('books', () => {
     return await navigator.locks.request(lockName, async () => {
       let _pracs: PracticeSchema[] = []
       try {
-	const raw = localStorage.getItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`)
-	if (raw) {
-	  const cro: CacheRecord = JSON.parse(raw)
+	// const raw = localStorage.getItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`)
+	const cro: CacheRecord | undefined = await getRecord(userId.value, ss.activeBookId)
+	if (cro) {
+	  //const cro: CacheRecord = JSON.parse(raw)
 	  if (cro.hasPend) {
 	    dirty = true
 	  }
@@ -694,7 +670,8 @@ export const useBooksStore = defineStore('books', () => {
 	pracs: _pracs
       }
       try {
-	localStorage.setItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`, JSON.stringify(cr))
+	//localStorage.setItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`, JSON.stringify(cr))
+	await putRecord(userId.value!, ss.activeBookId!, cr)
       } catch (err) {
 	console.log('cacheSnap - cache write error', err)
       }
@@ -702,20 +679,16 @@ export const useBooksStore = defineStore('books', () => {
 	pracs.value = _pracs
       }
     
-      // clean up cache with older versions
-      for (const key of Object.keys(localStorage)) {
-	if (key.startsWith(`vb2:${userId.value}:cache:booksCache:`)) {
-	  const keySubs = key.split(':')
-	  const ver = Number(keySubs[4]) || 0
-	  if (ver < CACHE_VER) {
-	    try {
-	      localStorage.removeItem(key)
-	    } catch (err) {
-	      console.log('cacheSnap - old cache remove error', err)
-	    }
-	  }
-	}
-      }
+      // clean up cache with older versions ... may be removed in future
+      // for (const key of Object.keys(localStorage)) {
+      // 	if (key.startsWith(`vb2:${userId.value}:cache:booksCache:`)) {
+      // 	  try {
+      // 	    localStorage.removeItem(key)
+      // 	  } catch (err) {
+      // 	    console.log('cacheSnap - old cache remove error', err)
+      // 	  }
+      // 	}
+      // }
     })
   }
 

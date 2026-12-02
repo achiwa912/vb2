@@ -1957,7 +1957,39 @@ pnpm add -D workbox-window  # to fix dependency issue
 /// <reference types="vite-plugin-pwa/client" />
 #+end_src
 
+*** Migrate cache from localStorage to IndexedDB
+- to avoid 5MB size limit of localStorage
+- migrate book cache only.  books list and snapshot stay in localStorage
+- https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Basic_Terminology
+- probably I should use idb library
+  - https://github.com/jakearchibald/idb
+- this looks convenient:
+#+begin_src 
+// Get a value from a store:
+const value = await db.get(storeName, key);
+// Set a value in a store:
+await db.put(storeName, value, key);
+#+end_src
+- this, too.
+#+begin_src 
+const tx = db.transaction(storeName);
 
+for await (const cursor of tx.store) {
+  // …
+}
+#+end_src
+- design
+  - single object store for entire vb2
+  - key-value structure for book cache is the same as localStorage
+    - key - userId:bookId (removed redundant info)
+    - value - CacheRecord
+- open items
+  - How and in which file should I define db, store and schema?
+
+
+#+begin_src 
+pnpm add -D idb
+#+end_src
 
 * Cheat Sheet
 #+begin_src 

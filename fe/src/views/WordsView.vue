@@ -255,8 +255,8 @@ onMounted(async () => {
     return
   }
   await booksStore.syncPending()  // update snapshot with logs
-  booksStore.createHasPend()
-  booksStore.loadCacheBook()  // create pracs from cache (could be dirty)
+  await booksStore.createHasPend()
+  await booksStore.loadCacheBook()  // create pracs from cache (could be dirty)
   if (previousPath == '/' && await booksStore.syncBook() == 'ok') {
     await booksStore.saveBook() // pinia to cache
     booksStore.flushPend(booksStore.activeBookId)

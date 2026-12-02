@@ -26,12 +26,6 @@ vb2 moves all interaction practice logic to the browser (Vue + JavaScript) and o
 - *Lenient SRS* — time-based scheduling for words you have marked as memorized
   - *No "due debt"* — skipping days or weeks does not flood you with overdue reviews
 
-** Progress & persistence
-- Words and progress are stored in a database (sqlite3 w/ WAL mode)
-- Explicit (as well as automatic) /sync with server/ action to reconcile local and remote state
-- Use session/localStorage to restore practice state (snapshot + WAL-like log) after a browser reload
-- Export and import all words and progress to a local file
-
 ** Mobile-friendly UI
 - Optimized for both phone-sized and PC screens
   - swipe actions on mobile
@@ -39,6 +33,22 @@ vb2 moves all interaction practice logic to the browser (Vue + JavaScript) and o
 
 ** Learn with voice
 vb2 will pronounce words, definitions and sample sentences for you with browser's [[https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis][SpeechSynthesis]] capabilities.  Autoplay-mode will reduce clicking/tapping speak buttons.
+
+** Offline mode
+- [[https://web.dev/explore/progressive-web-apps][PWA]] (Progressive Web App) for js, css, etc.
+- IndexedDB (books, words, progress) and localStorage (snapshot, book list) for data cache
+- Support:
+  - offline practice
+    - progress will be synced later when online
+  - reload while offline
+    - user will not see browser offline page
+
+** Progress & persistence
+- Words and progress are stored in a database (sqlite3 w/ WAL mode)
+- Explicit (as well as automatic) /sync with server/ action to reconcile local and remote state
+- Use session/localStorage to restore practice state (snapshot + WAL-like log) after a browser reload
+- Export and import all words and progress to a local file
+
 
 ** Bulk CSV import
 You can import many words defined in a CSV file.  Can choose =,= (comma), =;= (semi-colon) or =\t= (tab) as delimiters.

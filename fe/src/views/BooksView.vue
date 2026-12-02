@@ -243,7 +243,7 @@ const isEmpty = computed(() => booksStore.books.length === 0)
 
 onMounted(async () => {
   await booksStore.syncPendAll()  // Cleanup snapshot logs and update cache
-  booksStore.createHasPend()
+  await booksStore.createHasPend()
   booksStore.words = []
   booksStore.pracs = []
   booksStore.activeBookId = null

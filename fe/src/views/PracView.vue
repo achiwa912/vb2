@@ -449,7 +449,7 @@ handlers.help = () => showHelp()
 
 onMounted(async () => {
   await booksStore.syncPending()
-  booksStore.createHasPend()
+  await booksStore.createHasPend()
   engine.resetWindows()
   mq = window.matchMedia('(prefers-reduced-motion: reduce)')
   prefersReducedMotion.value = mq.matches
@@ -461,7 +461,7 @@ onMounted(async () => {
   // if (await booksStore.syncBook() == 'ok') {
   //   booksStore.updateSnapshot()
   // } else {
-  //   booksStore.loadCacheBook()
+  //   booksStore.loadCacheBook() // +await
   // }
   booksStore.updateSnapshot()
   booksStore.updateDueCounters()
