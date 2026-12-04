@@ -263,7 +263,7 @@ export const useBooksStore = defineStore('books', () => {
 	pushed = pracs.value.map((p) => ({...p}))  // use books.pracs
 	pushed_all = pracs.value.map((p) => ({...p}))  // use books.pracs
 	if (clientCursor.value) {
-	  pushed = pushed.filter(p => ts(p.last_edited) >= clientCursor.value!.getTime())
+	  pushed = pushed.filter(p => ts(p.last_edited) >= new Date(clientCursor.value!).getTime())
 	}
 	localWords = words.value
 	sCur = serverCursor.value
@@ -285,7 +285,7 @@ export const useBooksStore = defineStore('books', () => {
 	sCur = cr.serverCursor ?? null
 	cr.clientCursor = cr.clientCursor ?? null
 	if (cr.clientCursor) {
-	  pushed = pushed.filter(p => ts(p.last_edited) >= cr.clientCursor!.getTime())
+	  pushed = pushed.filter(p => ts(p.last_edited) >= new Date(cr.clientCursor!).getTime())
 	}
       }
 
