@@ -23,6 +23,8 @@ export interface CacheRecord {
   hasPend: boolean
   words: WordSchema[]
   pracs: PracticeSchema[]
+  serverCursor?: string | null
+  clientCursor?: Date | null
 }
 
 export type syncBookResult = 'ok' | 'continue' | 'stop'
@@ -43,6 +45,8 @@ export const useBooksStore = defineStore('books', () => {
   const isLoading = ref<number>(0)  // this is counter now! (was boolean)
   const isLocal = ref<boolean>(false)
   const hasPend = ref<Set<number>>(new Set())  // books with dirty cache
+  const serverCursor = ref<string | null>(null)
+  const clientCursor = ref<Date | null>(null)
   
   const route = useRoute()
 
@@ -66,6 +70,8 @@ export const useBooksStore = defineStore('books', () => {
     isLoading.value = 0
     isLocal.value = false
     hasPend.value = new Set()
+    serverCursor.value = null
+    clientCursor.value = null
   }
 
   function prepDemo() {
@@ -192,7 +198,9 @@ export const useBooksStore = defineStore('books', () => {
 	bookId: activeBookId.value!,
 	hasPend: hasPend.value.has(activeBookId.value!) || (cr?.hasPend ?? false),
 	words: words.value,
-	pracs: pracs.value
+	pracs: pracs.value,
+	serverCursor: serverCursor.value,
+	clientCursor: clientCursor.value,
       }
       try {
 	await putRecord(userId.value!, activeBookId.value!, crec)
@@ -242,15 +250,23 @@ export const useBooksStore = defineStore('books', () => {
 
     const targetId = bookId ?? activeBookId.value
     const lockName = `vb2:${userId.value}:sync:${targetId}`
+    const cCur = new Date()
 
     return await navigator.locks.request(lockName, async () => {
-    
       if (!targetId) return 'ok'
-      // const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${targetId}`
-
-      let pushed: PracticeSchema[]
+      
+      let pushed: PracticeSchema[]  // subset since clientCursor
+      let pushed_all: PracticeSchema[]  // total
+      let localWords: WordSchema[]
+      let sCur: string | null
       if (targetId == activeBookId.value) {
 	pushed = pracs.value.map((p) => ({...p}))  // use books.pracs
+	pushed_all = pracs.value.map((p) => ({...p}))  // use books.pracs
+	if (clientCursor.value) {
+	  pushed = pushed.filter(p => ts(p.last_edited) >= clientCursor.value!.getTime())
+	}
+	localWords = words.value
+	sCur = serverCursor.value
       } else {
 	let cr: CacheRecord | undefined
 	try {
@@ -263,7 +279,14 @@ export const useBooksStore = defineStore('books', () => {
 	  hasPend.value.delete(targetId)
 	  return 'ok'  // if missing cache book, nothing I can do
 	}
-	pushed = cr.pracs // read from cache
+	pushed = cr.pracs
+	pushed_all = cr.pracs
+	localWords = cr.words
+	sCur = cr.serverCursor ?? null
+	cr.clientCursor = cr.clientCursor ?? null
+	if (cr.clientCursor) {
+	  pushed = pushed.filter(p => ts(p.last_edited) >= cr.clientCursor!.getTime())
+	}
       }
 
       let data
@@ -272,13 +295,12 @@ export const useBooksStore = defineStore('books', () => {
       try {
 	const res = await client.POST('/api/sync/{id}', {
 	  params: { path: { id: targetId } },
-	  body: { practices: pushed },
+	  body: { practices: pushed, server_cursor: sCur },
 	})
 	if (res.error) {
 	  console.log('syncBook - error sync with server', res.error)
 	  if (res.response.status == 404) {
 	    hasPend.value.delete(targetId)
-	    //localStorage.removeItem(cKey)
 	    await deleteRecord(userId.value!, targetId)  // cache not needed anyway
 	    return 'ok'  // 404 not found
 	  } else if (res.response.status == 400) { // client bug?
@@ -310,24 +332,37 @@ export const useBooksStore = defineStore('books', () => {
 	console.log('syncBook - cache re-read error', err)
       }
 
-      const word_ids = new Set(data.words.map(word => word.id))
+      const word_ids = new Set(data.word_ids)
       const isActive = targetId == activeBookId.value
       let local = reconPracs(isActive ? pracs.value : [], stored?.pracs ?? [])
       local = local.filter(p => word_ids.has(p.word_id))
       let merged = reconPracs(local, data.practices)
       merged = merged.filter(p => word_ids.has(p.word_id))
-      const dirty = hasNewWork(pushed.filter(p => word_ids.has(p.word_id)), local)
-      
+      const mergedWords = localWords.filter(w => word_ids.has(w.id))
+      for (const sw of data.words) {
+	const ix = mergedWords.findIndex(w => w.id == sw.id)
+	if (ix == -1) {
+	  mergedWords.push(sw)
+	} else {
+	  mergedWords[ix] = { ...sw }
+	}
+      }
+      // Are there updates while syncing?
+      const dirty = hasNewWork(pushed_all.filter(p => word_ids.has(p.word_id)), local)
       if (isActive) { // this function doesn't contaminate pinia words and pracs if it's not activeBookId!
-	words.value = data.words  // from server
+	words.value = mergedWords
 	pracs.value = merged
+	serverCursor.value = data.server_cursor
+	clientCursor.value = cCur
       }
       try {
 	const cr: CacheRecord = {
 	  bookId: targetId,
 	  hasPend: dirty,
-	  words: data.words,
+	  words: mergedWords,
 	  pracs: merged,
+	  serverCursor: data.server_cursor,
+	  clientCursor: cCur,
 	}
 	await putRecord(userId.value!, targetId, cr)
       } catch (err) {
@@ -350,6 +385,9 @@ export const useBooksStore = defineStore('books', () => {
   async function loadCacheBook() {
     const bid = activeBookId.value
     if (!bid) return false
+
+    serverCursor.value = null
+    clientCursor.value = null
     
     //const cKey = `vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${bid}`
     try {
@@ -360,6 +398,8 @@ export const useBooksStore = defineStore('books', () => {
 	if (cr.hasPend) {
 	  hasPend.value.add(bid)
 	}
+	serverCursor.value = cr.serverCursor ?? null
+	clientCursor.value = cr.clientCursor ?? null
       }
     } catch (err) {
       console.log(`loading book id: ${bid} from cache failed`, err)
@@ -667,7 +707,9 @@ export const useBooksStore = defineStore('books', () => {
 	bookId: ss.activeBookId!,
 	hasPend: dirty,
 	words: ss.words,
-	pracs: _pracs
+	pracs: _pracs,
+	serverCursor: null,
+	clientCursor: null,
       }
       try {
 	//localStorage.setItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`, JSON.stringify(cr))
@@ -678,17 +720,6 @@ export const useBooksStore = defineStore('books', () => {
       if (ss.activeBookId == activeBookId.value) {
 	pracs.value = _pracs
       }
-    
-      // clean up cache with older versions ... may be removed in future
-      // for (const key of Object.keys(localStorage)) {
-      // 	if (key.startsWith(`vb2:${userId.value}:cache:booksCache:`)) {
-      // 	  try {
-      // 	    localStorage.removeItem(key)
-      // 	  } catch (err) {
-      // 	    console.log('cacheSnap - old cache remove error', err)
-      // 	  }
-      // 	}
-      // }
     })
   }
 
@@ -802,6 +833,8 @@ export const useBooksStore = defineStore('books', () => {
       infoTried.value = ss.infoTried
       newWordsCap.value = ss.newWordsCap
       isLocal.value = ss.isLocal
+      serverCursor.value = null
+      clientCursor.value = null
       await cacheSnap(ss, isDirty)  // generate cache from snapshot if reload
     }
     pracCounter.value = 0

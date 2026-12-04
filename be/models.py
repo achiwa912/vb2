@@ -1,7 +1,15 @@
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import (
     DeclarativeBase,
     Mapped,
@@ -13,7 +21,9 @@ from sqlalchemy.orm import (
 )
 from sqlalchemy.sql.schema import SchemaItem
 
-# from .database import db
+
+def utcnow() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 class Base(MappedAsDataclass, DeclarativeBase):
@@ -42,7 +52,10 @@ class Book(Base):
     name: Mapped[str] = mc(String(128), nullable=False)
     last_edited: Mapped[datetime] = (
         mc(  # not updated when wd/dw_last_practiced gets updated
-            DateTime(timezone=True), server_default=func.now(), init=False
+            DateTime(timezone=True),
+            insert_default=utcnow,
+            server_default=func.now(),
+            init=False,
         )
     )
     wd_last_practiced: Mapped[datetime] = mc(
@@ -65,7 +78,17 @@ class Word(Base):
     definition: Mapped[str] = mc(String(256), nullable=False)
     sample: Mapped[str] = mc(String(256), nullable=True)
     last_edited: Mapped[datetime] = mc(
-        DateTime(timezone=True), server_default=func.now(), init=False
+        DateTime(timezone=True),
+        init=False,
+        insert_default=utcnow,
+        server_default=func.now(),
+    )
+    server_updated: Mapped[datetime] = mc(
+        DateTime(timezone=True),
+        insert_default=utcnow,
+        onupdate=utcnow,
+        init=False,
+        server_default=text("'1972-01-01 00:00:00.000000'"),
     )
     book_id: Mapped[int] = mc(ForeignKey("books.id"))
     book: Mapped["Book"] = relationship(back_populates="words", init=False)
@@ -92,8 +115,15 @@ class Practice(Base):
     id: Mapped[int] = mc(Integer, primary_key=True, init=False)
     direction: Mapped[str] = mc(String(16), nullable=False)
     last_edited: Mapped[datetime] = mc(  # initially filled by client
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(timezone=True),  # removed server_default=func.now()
     )  # updated when last_practiced is updated
+    server_updated: Mapped[datetime] = mc(
+        DateTime(timezone=True),
+        insert_default=utcnow,
+        onupdate=utcnow,
+        init=False,
+        server_default=text("'1972-01-01 00:00:00.000000'"),
+    )
     user_id: Mapped[int] = mc(ForeignKey("users.id"))
     user: Mapped["User"] = relationship(back_populates="practices", init=False)
     word_id: Mapped[int] = mc(ForeignKey("words.id"))

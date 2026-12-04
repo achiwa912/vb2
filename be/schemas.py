@@ -120,12 +120,15 @@ class ListWordsResp(BaseModel):
 
 class SyncBookReq(BaseModel):
     practices: list[PracticeSchema]
+    server_cursor: str | None = None
 
 
 class SyncBookResp(BaseModel):
     book: BookSchema
     words: list[WordSchema]
     practices: list[PracticeSchema]
+    word_ids: list[int]  # for client to know what words are deleted
+    server_cursor: str  # client just echos back as-is, thus str
 
 
 class MessageResp(BaseModel):

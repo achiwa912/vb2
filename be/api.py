@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from .database import db
-from .models import Book, PracDir, Practice, User, Word
+from .models import Book, PracDir, Practice, User, Word, utcnow
 from .schemas import (
     BookPath,
     BookResp,
@@ -525,7 +525,18 @@ def export_all():
 @app.post("/api/sync/<int:id>", responses={200: SyncBookResp, 404: MessageResp})
 @jwt_required()
 def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
+    # send back only diffs after client-provided server_cursor
+    # if server_cursor is not provided, send all
     user_id = int(get_jwt_identity())
+    srv_now = utcnow()
+    prev_cursor = None
+    if body.server_cursor:
+        try:
+            prev_cursor = datetime.fromisoformat(body.server_cursor)
+        except ValueError:
+            pass
+        if prev_cursor and prev_cursor > srv_now:
+            prev_cursor = None
     book = db.session.execute(
         select(Book).where(Book.user_id == user_id, Book.id == path.id)
     ).scalar_one_or_none()
@@ -547,6 +558,7 @@ def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
     # reconciliation
     wd_last_practiced = None
     dw_last_practiced = None
+    accepted_pracs: set[tuple[int, str]] = set()
     for cp in body.practices:
         if cp.user_id != user_id or cp.word_id not in sword_ids:
             continue
@@ -567,6 +579,7 @@ def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
             )
             db.session.add(sp)
             spracs_dic[(sp.word_id, sp.direction)] = sp
+            accepted_pracs.add((sp.word_id, sp.direction))
             if cp.direction == PracDir.WD:
                 if not wd_last_practiced or (
                     cp.last_practiced and (cp.last_practiced > wd_last_practiced)
@@ -578,17 +591,16 @@ def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
                 ):
                     dw_last_practiced = cp.last_practiced
         else:
-            # print(f"+++ {cp.last_edited} vs {sp.last_edited}")
             if cp.last_edited > sp.last_edited or (
                 cp.status == "learning" and sp.status == "new"
             ):
-                # sp.direction=cp.direction
                 sp.last_practiced = cp.last_practiced
                 sp.last_edited = cp.last_edited
                 sp.status = cp.status
                 sp.due_dates = cp.due_dates
                 sp.due_counter = cp.due_counter
                 db.session.add(sp)
+                accepted_pracs.add((sp.word_id, sp.direction))
                 if cp.direction == PracDir.WD:
                     if not wd_last_practiced or (
                         cp.last_practiced and (cp.last_practiced > wd_last_practiced)
@@ -599,7 +611,6 @@ def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
                         cp.last_practiced and (cp.last_practiced > dw_last_practiced)
                     ):
                         dw_last_practiced = cp.last_practiced
-    # b = db.session.execute(select(Book).where(Book.id == path.id)).scalar_one()
     if wd_last_practiced and (
         not book.wd_last_practiced or wd_last_practiced > book.wd_last_practiced
     ):
@@ -611,25 +622,61 @@ def sync_book(path: BookPath, body: SyncBookReq) -> tuple[dict[str, str], int]:
     # no need to update b.last_updated
     db.session.commit()
 
-    words = (
-        db.session.execute(select(Word).where(Word.book_id == path.id)).scalars().all()
-    )
-    practices = (
-        db.session.execute(
-            select(Practice)
-            .join(Word)
-            .where(Word.book_id == path.id, Practice.user_id == user_id)
+    if prev_cursor:
+        words = (
+            db.session.execute(
+                select(Word).where(
+                    Word.book_id == path.id,
+                    Word.server_updated >= prev_cursor - timedelta(minutes=1),
+                )
+            )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
+        practices = (
+            db.session.execute(
+                select(Practice)
+                .join(Word)
+                .where(
+                    Word.book_id == path.id,
+                    Practice.user_id == user_id,
+                    Practice.server_updated >= prev_cursor - timedelta(minutes=1),
+                )
+            )
+            .scalars()
+            .all()
+        )
+    else:
+        words = (
+            db.session.execute(select(Word).where(Word.book_id == path.id))
+            .scalars()
+            .all()
+        )
+        practices = (
+            db.session.execute(
+                select(Practice)
+                .join(Word)
+                .where(Word.book_id == path.id, Practice.user_id == user_id)
+            )
+            .scalars()
+            .all()
+        )
     b = BookSchema.model_validate(book)
     words = [WordSchema.model_validate(w) for w in words]
-    # word_ids = {w.id for w in words}
-    practices = [PracticeSchema.model_validate(p) for p in practices]
+    practices = [
+        PracticeSchema.model_validate(p)
+        for p in practices
+        if not prev_cursor or (p.word_id, p.direction) not in accepted_pracs
+    ]
 
     return (
-        SyncBookResp(book=b, words=words, practices=practices).model_dump(mode="json"),
+        SyncBookResp(
+            book=b,
+            words=words,
+            practices=practices,
+            word_ids=list(sword_ids),
+            server_cursor=str(srv_now),
+        ).model_dump(mode="json"),
         200,
     )
 

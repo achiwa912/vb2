@@ -1943,7 +1943,7 @@ Do not include a header, numbering, Markdown table, or commentary. Output only t
   - when sync, client sends its now().  server deals with client-assigned last_edited, etc. add/subtract(?) (server_now() - client_now())
   - the diff might not be perfect, but within acceptable range even if it takes a few seconds (up to a few min?) to reach the server
 
-*** PWA (Progressive Web App)
+** PWA (Progressive Web App)
 - offline reload
   - vite-plugin-pwa
 
@@ -1957,7 +1957,7 @@ pnpm add -D workbox-window  # to fix dependency issue
 /// <reference types="vite-plugin-pwa/client" />
 #+end_src
 
-*** Migrate cache from localStorage to IndexedDB
+** Migrate cache from localStorage to IndexedDB
 - to avoid 5MB size limit of localStorage
 - migrate book cache only.  books list and snapshot stay in localStorage
 - https://developer.mozilla.org/en-US/docs/Web/API/IndexedDB_API/Basic_Terminology
@@ -1991,6 +1991,53 @@ for await (const cursor of tx.store) {
 pnpm add -D idb
 #+end_src
 
+** Performance improvement
+- Currently, syncBook sends all pracs and pulls all words and pracs
+- Should send and pull only diffs from the previous sync
+*** pull
+- server DB needs new columns server_updated in both Word and Practice tables
+- sync_book returns server_cursor server-side timestamp to client
+  - server sets the value before processing sync
+- client sends the previous server_cursor value in sync_book
+  - server_cursor is per-book.  client must not modify it.
+  - if client loses server_cursor, no problem; it doesn't send previous server_cursor to server, and server sends all words and pracs
+- server sends only words and pracs since server_cursor value from client
+  - word/prac.server_updated >= server_cursor - margin (1 min?)
+- server sends list of word ids; 
+  - if not in the list, the word is deleted possibly by other client
+*** push
+- client keeps per-book client_cursor value
+  - it's timestamp before issuing syncBook
+  - use the value if syncBook succeeded
+- client sends pracs after client_cursor
+  - prac.last_edited >= client_cursor
+- client can lose client_cursor, too; then sends all
+*** server/client_cursor
+- server/client_cursor lives in pinia (for the current book) and cache (all books)
+- when moving from books view to words view, load cache first then reconcile words & pracs with those from server, then update server_cursor (as is) and client_cursor (the time just before sync_book)
+- server skips sending all pracs that client sent and server stored as-is (ie, server didn't have newer ones)
+*** migration
+- ALTER TABLE ADD COLUMN against sqlite instances
+  - need to do this before deploying
+- server_updated of existing rows will be initialized as an ancient timestamp
+ - sample 2026-11-29 00:50:21.747000 -> use 1972-01-01 00:00:00.000000
+#+begin_src 
+ALTER TABLE words ADD COLUMN server_updated DATETIME NOT NULL DEFAULT '1972-01-01 00:00:00.000000';
+ALTER TABLE practices ADD COLUMN server_updated DATETIME NOT NULL DEFAULT '1972-01-01 00:00:00.000000';
+#+end_src
+- store (book cache) version is bumped to '2'
+  - migrate if not too much trouble
+- initially, client doesn't have/send server_cursor so server sends everything
+- server_updated will be updated every time the row is created and updated
+  - pracs - sync_book
+  - words
+    - create, update - now
+    - CSV import - now
+    - JSON import
+      - set always now (both missing or not)
+      - need to update import (export ignores)
+
+
 * Cheat Sheet
 #+begin_src 
 timedatectl set-ntp false
@@ -2000,6 +2047,7 @@ timedatectl set-ntp true
 #+begin_src 
 uv run pytest # in venv
 uv run ruff check .
+pnpm exec openapi-typescript http://localhost:8000/openapi/openapi.json -o src/types/api.ts
 pnpm test
 pnpm run lint
 pnpm build
@@ -2010,3 +2058,7 @@ rr_vb2
 flask --app be.api:app run --port 8000 --debug
 pnpm dev
 #+end_src
+
+* Backlog
+- time drift between server and clients
+- show practice history to users (history db table)

@@ -336,12 +336,21 @@ export interface components {
         SyncBookReq: {
             /** Practices */
             practices: components["schemas"]["PracticeSchema"][];
+            /**
+             * Server Cursor
+             * @default null
+             */
+            server_cursor: string | null;
         };
         /** SyncBookResp */
         SyncBookResp: {
             book: components["schemas"]["BookSchema"];
             /** Practices */
             practices: components["schemas"]["PracticeSchema"][];
+            /** Server Cursor */
+            server_cursor: string;
+            /** Word Ids */
+            word_ids: number[];
             /** Words */
             words: components["schemas"]["WordSchema"][];
         };

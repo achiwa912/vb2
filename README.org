@@ -1,6 +1,6 @@
 #+TITLE: vocaBull 2 (vb2)
 #+AUTHOR: Kyosuke Achiwa
-#+DESCRIPTION: A kinder, more lenient flashcard web app for vocabulary building
+#+DESCRIPTION: A SRS-based flashcard web app for vocabulary building
 #+KEYWORDS: flashcards, vocabulary, spaced-repetition, SRS, Flask, Vue, PythonAnywhere
 
 #+HTML_HEAD: <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -35,20 +35,10 @@ vb2 moves all interaction practice logic to the browser (Vue + JavaScript) and o
 vb2 will pronounce words, definitions and sample sentences for you with browser's [[https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis][SpeechSynthesis]] capabilities.  Autoplay-mode will reduce clicking/tapping speak buttons.
 
 ** Offline mode
-- [[https://web.dev/explore/progressive-web-apps][PWA]] (Progressive Web App) for js, css, etc.
-- IndexedDB (books, words, progress) and localStorage (snapshot, book list) for data cache
-- Support:
-  - offline practice
-    - progress will be synced later when online
-  - reload while offline
-    - user will not see browser offline page
-
-** Progress & persistence
-- Words and progress are stored in a database (sqlite3 w/ WAL mode)
-- Explicit (as well as automatic) /sync with server/ action to reconcile local and remote state
-- Use session/localStorage to restore practice state (snapshot + WAL-like log) after a browser reload
-- Export and import all words and progress to a local file
-
+As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached decks without network connection.  vb2 survives reloads with or without network connection.
+- cache storage for js, css, etc.
+- web storage for book list, book snapshot and session
+- IndexedDB for words and progress
 
 ** Bulk CSV import
 You can import many words defined in a CSV file.  Can choose =,= (comma), =;= (semi-colon) or =\t= (tab) as delimiters.
@@ -61,13 +51,13 @@ You can import many words defined in a CSV file.  Can choose =,= (comma), =;= (s
 
 * Tech Stack
 
-| Layer      | Technology                                                       |
-|------------+------------------------------------------------------------------|
-| Backend    | Python 3.13, Flask, Pydantic, SQLAlchemy (sqlite)                |
-| Frontend   | Vue 3, TypeScript (built with [[https://pnpm.io][pnpm]]), TailwindCSS, DaisyUI, Pinia |
-| Packaging  | [[https://docs.astral.sh/uv/][uv]] (backend), pnpm (frontend)                                    |
-| Auth       | JWT + Google OAuth                                               |
-| Deployment | [[https://www.pythonanywhere.com][PythonAnywhere]] (manual WSGI configuration)                       |
+| Layer      | Technology                                               |
+|------------+----------------------------------------------------------|
+| Backend    | Python 3.13, Flask, Pydantic, SQLAlchemy (sqlite)        |
+| Frontend   | Vue 3, TypeScript, TailwindCSS, DaisyUI, Pinia, PWA, idb |
+| Packaging  | [[https://docs.astral.sh/uv/][uv]] (backend), pnpm (frontend)                            |
+| Auth       | JWT + Google OAuth                                       |
+| Deployment | [[https://www.pythonanywhere.com][PythonAnywhere]] (manual WSGI configuration)               |
 
 * Live Demo & Usage
 ** PythonAnywhere deployment
@@ -208,7 +198,7 @@ Configured github actions to automatically run lints (eslint/ruff) and tests (fe
 - Guarded max numbers of books and words to 20 and 1000 respectively.
 - Checked ownership for API endpoints
 - Guarded max CSV file import size to 1MB
-- Confirmed CORS doesn't use =*=
+- CORS doesn't use =*=
 - Protected JWT from CSRF and stolen by XSS
   - JWT stored in HttpOnly cookie and csrf token in cookie & X-CSRF-TOKEN header
 - Rate limiting the auth endpoint with Flask-Limiter (10/min)
