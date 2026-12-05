@@ -819,10 +819,12 @@ export const useBooksStore = defineStore('books', () => {
     // replay log to snapshot (for the session)
     const retval = replayLogs(sessionId)
     if (!retval) return
-    const { ss, logList, isDirty } = retval
+    // const { ss, logList, isDirty } = retval
+    const { ss, isDirty } = retval
 
     localStorage.setItem(`vb2:${sessionId}:snapshot`, JSON.stringify(ss))
-    if (books.value.length == 0 || logList.length > 0) { // reload?
+    // if (books.value.length == 0 || logList.length > 0) { // reload?
+    if (books.value.length == 0) { // reload?
       // restore from snapshot
       books.value = ss.books
       words.value = ss.words
@@ -920,5 +922,5 @@ export const useBooksStore = defineStore('books', () => {
     return { ss, logList, isDirty }
   }
   
-  return { books, words, pracs, activeBookId, pracDir, fetchBooks, fetchWords, syncBook, loadCacheBook, addBook, editBook, deleteBook, addWord, editWord, deleteWord, id2ixWord, id2ixBook, wordsNoPrac, lastSyncTime, isNextDayOrLater, createWordsNoPrac, updateDueCounters, userId, reset, prepDemo, updateSnapshot, syncPendAll, syncPending, pracCounter, infoMem, infoTried, newWordsCap, loggingOut, isLoading, isLocal, createHasPend, hasPend, flushPend, saveBook }
+  return { books, words, pracs, activeBookId, pracDir, fetchBooks, fetchWords, syncBook, loadCacheBook, addBook, editBook, deleteBook, addWord, editWord, deleteWord, id2ixWord, id2ixBook, wordsNoPrac, lastSyncTime, isNextDayOrLater, createWordsNoPrac, updateDueCounters, userId, reset, prepDemo, updateSnapshot, syncPendAll, syncPending, pracCounter, infoMem, infoTried, newWordsCap, loggingOut, isLoading, isLocal, createHasPend, hasPend, flushPend, saveBook, serverCursor, clientCursor }
 })
