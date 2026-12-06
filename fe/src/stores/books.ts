@@ -254,12 +254,14 @@ export const useBooksStore = defineStore('books', () => {
 
     return await navigator.locks.request(lockName, async () => {
       if (!targetId) return 'ok'
-      
+
       let pushed: PracticeSchema[]  // subset since clientCursor
       let pushed_all: PracticeSchema[]  // total
       let localWords: WordSchema[]
       let sCur: string | null
+      //console.log('...!2', targetId, activeBookId.value)
       if (targetId == activeBookId.value) {
+	//console.log('...!3')
 	pushed = pracs.value.map((p) => ({...p}))  // use books.pracs
 	pushed_all = pracs.value.map((p) => ({...p}))  // use books.pracs
 	if (clientCursor.value) {
@@ -267,7 +269,10 @@ export const useBooksStore = defineStore('books', () => {
 	}
 	localWords = words.value
 	sCur = serverCursor.value
+	//console.log('here pushed:', pushed)
+	//console.log('pushed_all:', pushed_all)
       } else {
+	//console.log('...!4')
 	let cr: CacheRecord | undefined
 	try {
 	  cr = await getRecord(userId.value, targetId)
@@ -371,11 +376,13 @@ export const useBooksStore = defineStore('books', () => {
       
       const idx = books.value.findIndex((b) => b.id === targetId)
       if (idx !== -1) books.value[idx] = data.book
+      //console.log('before; dirty', dirty, [...hasPend.value])
       if (dirty) {
 	hasPend.value.add(targetId)
       } else {
 	hasPend.value.delete(targetId)  // remove from dirty set
       }
+      //console.log('after; dirty', dirty, [...hasPend.value])
       isLocal.value = false
       return 'ok'
     })
@@ -673,6 +680,16 @@ export const useBooksStore = defineStore('books', () => {
       isLocal: isLocal.value,
     }
     localStorage.setItem(`vb2:${sessionId}:snapshot`, JSON.stringify(snapshot))
+    const toRemove = []
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(`vb2:${sessionId}:log:`)) {
+	toRemove.push(key)
+      }
+    }
+    for (const key of toRemove) {
+      localStorage.removeItem(key)
+    }
+    //console.log('updateSnapshot removed logs')
   }
 
   // generate cache from snapshot

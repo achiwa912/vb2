@@ -47,10 +47,7 @@ async function goHome() {
     router.push('/demo')
     return
   }
-  // if (route.path == '/prac') {
-  //   await booksStore.syncBook()
-  // }
-  booksStore.activeBookId = null
+  //booksStore.activeBookId = null
   router.push('/')
 }
 

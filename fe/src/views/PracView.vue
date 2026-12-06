@@ -361,13 +361,16 @@ onBeforeRouteLeave(async (to) => {
   if (to.path == '/') {
     const rtnSync = await booksStore.syncBook()
     if (rtnSync == 'ok') {
+      //console.log('before snapshot', [...booksStore.hasPend])
       booksStore.updateSnapshot()
       booksStore.flushPend(booksStore.activeBookId)
+      //console.log('after snapshot', [...booksStore.hasPend])
     }
     if (!rtnSave && rtnSync == 'stop') {
       toastRef.value?.showAlert("Failed to write to cache and to sync with server.  Don't navigate to books view until network is available.  Don't close the tab or browser.", 'error')
       return false
     }
+    //booksStore.activeBookId = null  // this is wrong.  flushPend confuses.
   }
 })
 

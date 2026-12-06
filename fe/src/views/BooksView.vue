@@ -242,8 +242,11 @@ const isSearching = computed(() => searchQuery.value.trim().length > 0)
 const isEmpty = computed(() => booksStore.books.length === 0)
 
 onMounted(async () => {
+  //console.log('BooksView onMounted1', [...booksStore.hasPend])
   await booksStore.syncPendAll()  // Cleanup snapshot logs and update cache
+  //console.log('BooksView onMounted1.1', [...booksStore.hasPend])
   await booksStore.createHasPend()
+  //console.log('BooksView onMounted2', [...booksStore.hasPend])
   booksStore.words = []
   booksStore.pracs = []
   booksStore.activeBookId = null
