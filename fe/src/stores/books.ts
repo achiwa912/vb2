@@ -202,6 +202,7 @@ export const useBooksStore = defineStore('books', () => {
 	serverCursor: serverCursor.value,
 	clientCursor: clientCursor.value,
       }
+      if (crec.hasPend) hasPend.value.add(activeBookId.value!)
       try {
 	await putRecord(userId.value!, activeBookId.value!, crec)
       } catch (err) {
@@ -250,29 +251,29 @@ export const useBooksStore = defineStore('books', () => {
 
     const targetId = bookId ?? activeBookId.value
     const lockName = `vb2:${userId.value}:sync:${targetId}`
-    const cCur = new Date()
 
     return await navigator.locks.request(lockName, async () => {
+      const cCur = new Date()
       if (!targetId) return 'ok'
 
       let pushed: PracticeSchema[]  // subset since clientCursor
       let pushed_all: PracticeSchema[]  // total
       let localWords: WordSchema[]
       let sCur: string | null
-      //console.log('...!2', targetId, activeBookId.value)
       if (targetId == activeBookId.value) {
-	//console.log('...!3')
 	pushed = pracs.value.map((p) => ({...p}))  // use books.pracs
 	pushed_all = pracs.value.map((p) => ({...p}))  // use books.pracs
 	if (clientCursor.value) {
-	  pushed = pushed.filter(p => ts(p.last_edited) >= new Date(clientCursor.value!).getTime())
+	  const cc_val = new Date(clientCursor.value!).getTime()
+	  pushed = pushed.filter(p => ts(p.last_edited) > cc_val)
+	} else {
+	  console.log('no clientCursor', clientCursor.value)
 	}
 	localWords = words.value
 	sCur = serverCursor.value
-	//console.log('here pushed:', pushed)
-	//console.log('pushed_all:', pushed_all)
+	console.log('here pushed:', pushed)
+	console.log('here pushed_all:', pushed_all)
       } else {
-	//console.log('...!4')
 	let cr: CacheRecord | undefined
 	try {
 	  cr = await getRecord(userId.value, targetId)
@@ -699,9 +700,10 @@ export const useBooksStore = defineStore('books', () => {
     const lockName = `vb2:${userId.value}:sync:${ss.activeBookId}`
     return await navigator.locks.request(lockName, async () => {
       let _pracs: PracticeSchema[] = []
+      let cro: CacheRecord | undefined
       try {
 	// const raw = localStorage.getItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`)
-	const cro: CacheRecord | undefined = await getRecord(userId.value, ss.activeBookId)
+	cro = await getRecord(userId.value, ss.activeBookId)
 	if (cro) {
 	  //const cro: CacheRecord = JSON.parse(raw)
 	  if (cro.hasPend) {
@@ -722,11 +724,11 @@ export const useBooksStore = defineStore('books', () => {
       }
       const cr: CacheRecord = {
 	bookId: ss.activeBookId!,
-	hasPend: dirty,
+	hasPend: dirty || (cro?.hasPend ?? false),
 	words: ss.words,
 	pracs: _pracs,
-	serverCursor: null,
-	clientCursor: null,
+	serverCursor: cro?.serverCursor ?? null,
+	clientCursor: cro?.clientCursor ?? null,
       }
       try {
 	//localStorage.setItem(`vb2:${userId.value}:cache:booksCache:${CACHE_VER}:${ss.activeBookId}`, JSON.stringify(cr))
@@ -852,8 +854,8 @@ export const useBooksStore = defineStore('books', () => {
       infoTried.value = ss.infoTried
       newWordsCap.value = ss.newWordsCap
       isLocal.value = ss.isLocal
-      serverCursor.value = null
-      clientCursor.value = null
+      //serverCursor.value = null  // set in cacheSnap
+      //clientCursor.value = null
       await cacheSnap(ss, isDirty)  // generate cache from snapshot if reload
     }
     pracCounter.value = 0
