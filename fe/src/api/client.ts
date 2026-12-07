@@ -4,8 +4,8 @@ import router from '@/router/index.ts'
 import { useUserStore } from '@/stores/user'
 import { getCsrf } from '@/utils/utils'
 
-const TIMEOUT_MS = 5_000
-const SLOW_TIMEOUT_MS = 60_000
+const TIMEOUT_MS = 15_000
+const SLOW_TIMEOUT_MS = 120_000
 
 const isSlowPath = (url: string) =>
   /\/api\/import(csv)?(\/|$|\?)/.test(url)
