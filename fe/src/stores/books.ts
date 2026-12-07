@@ -319,7 +319,7 @@ export const useBooksStore = defineStore('books', () => {
 	console.log('SYNC', {
 	  bookId: targetId,
 	  clientCursor: clientCursor.value,
-	  //cacheClientCursor: /* read cr for this book */,
+	  //cacheClientCursor: // read cr for this book,
 	  pushedCount: pushed.length,
 	  hasPend: hasPend.value.has(targetId),
 	})
@@ -762,6 +762,8 @@ export const useBooksStore = defineStore('books', () => {
       }
       if (ss.activeBookId == activeBookId.value) {
 	pracs.value = _pracs
+	serverCursor.value = cr.serverCursor ?? null
+	clientCursor.value = cr.clientCursor ?? null
       }
     })
   }
