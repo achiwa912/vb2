@@ -251,7 +251,7 @@ onMounted(async () => {
   booksStore.pracs = []
   booksStore.activeBookId = null
   if (!['/words', '/prac'].includes(previousPath)) {
-    booksStore.books = []
+    //booksStore.books = []
     await booksStore.fetchBooks()
   }
 })
