@@ -166,6 +166,12 @@ export const useBooksStore = defineStore('books', () => {
     }
   }
 
+  function laterClient(a: Date | null, b: Date | null): Date | null {
+    if (!a) return b
+    if (!b) return a
+    return a.getTime() >= b.getTime() ? a : b
+  }
+  
   // save book (activeBookId) pinia to cache
   async function saveBook() {
     if (!activeBookId.value || !userId.value) return true  // no book to save
@@ -199,8 +205,8 @@ export const useBooksStore = defineStore('books', () => {
 	hasPend: hasPend.value.has(activeBookId.value!) || (cr?.hasPend ?? false),
 	words: words.value,
 	pracs: pracs.value,
-	serverCursor: serverCursor.value,
-	clientCursor: clientCursor.value,
+	serverCursor: serverCursor.value ?? cr?.serverCursor ?? null,
+	clientCursor: laterClient(clientCursor.value, cr?.clientCursor ?? null)
       }
       if (crec.hasPend) hasPend.value.add(activeBookId.value!)
       try {
