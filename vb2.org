@@ -2038,6 +2038,9 @@ ALTER TABLE practices ADD COLUMN server_updated DATETIME NOT NULL DEFAULT '1972-
       - need to update import (export ignores)
 
 
+
+
+
 * Cheat Sheet
 #+begin_src 
 timedatectl set-ntp false
@@ -2060,5 +2063,12 @@ pnpm dev
 #+end_src
 
 * Backlog
+- support tts on Firefox on Linux
+- support other languages for tts
+- support yahoo mail and other major ones for auth
 - time drift between server and clients
 - show practice history to users (history db table)
+
+** Need to migrate from PA
+- support postgres
+- support images
