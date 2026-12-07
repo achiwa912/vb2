@@ -166,10 +166,21 @@ export const useBooksStore = defineStore('books', () => {
     }
   }
 
-  function laterClient(a: Date | null, b: Date | null): Date | null {
-    if (!a) return b
-    if (!b) return a
-    return a.getTime() >= b.getTime() ? a : b
+  function toMs(d: Date | string | null | undefined): number {
+    if (d == null) return -Infinity
+    const t = d instanceof Date ? d.getTime() : Date.parse(d)
+    return Number.isNaN(t) ? -Infinity : t
+  }
+
+  function laterClient(
+    a: Date | string | null | undefined,
+    b: Date | string | null | undefined,
+  ): Date | null {
+    const ta = toMs(a)
+    const tb = toMs(b)
+    if (ta === -Infinity && tb === -Infinity) return null
+    const pick = ta >= tb ? a : b
+    return toMs(pick) === -Infinity ? null : new Date(toMs(pick))
   }
   
   // save book (activeBookId) pinia to cache
