@@ -413,6 +413,12 @@ export const useBooksStore = defineStore('books', () => {
     })
   }
 
+  function asDate(d: Date | string | null | undefined): Date | null {
+    if (d == null) return null
+    const dt = d instanceof Date ? d : new Date(d)
+    return Number.isNaN(dt.getTime()) ? null : dt
+  }
+  
   // load activeBookId book from cache
   async function loadCacheBook() {
     const bid = activeBookId.value
@@ -431,7 +437,7 @@ export const useBooksStore = defineStore('books', () => {
 	  hasPend.value.add(bid)
 	}
 	serverCursor.value = cr.serverCursor ?? null
-	clientCursor.value = cr.clientCursor ?? null
+	clientCursor.value = asDate(cr.clientCursor)
       }
     } catch (err) {
       console.log(`loading book id: ${bid} from cache failed`, err)
@@ -763,7 +769,7 @@ export const useBooksStore = defineStore('books', () => {
       if (ss.activeBookId == activeBookId.value) {
 	pracs.value = _pracs
 	serverCursor.value = cr.serverCursor ?? null
-	clientCursor.value = cr.clientCursor ?? null
+	clientCursor.value = asDate(cr.clientCursor)
       }
     })
   }
