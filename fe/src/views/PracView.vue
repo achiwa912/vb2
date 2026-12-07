@@ -326,7 +326,7 @@ const speakTts = (txt: string) => {
       console.warn('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
     }
 
-    console.log('voice', utterance.voice)
+    //console.log('voice', utterance.voice)
     window.speechSynthesis.speak(utterance)
   }, 150)  // was 80
 }

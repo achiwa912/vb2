@@ -35,10 +35,12 @@ vb2 moves all interaction practice logic to the browser (Vue + JavaScript) and o
 vb2 will pronounce words, definitions and sample sentences for you with browser's [[https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis][SpeechSynthesis]] capabilities.  Autoplay-mode will reduce clicking/tapping speak buttons.
 
 ** Offline mode
-As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached decks without network connection.  vb2 survives reloads with or without network connection.
+As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached decks without network connection.  vb2 even survives reloads without network connection.
 - cache storage for js, css, etc.
 - web storage for book list, book snapshot and session
 - IndexedDB for words and progress
+
+Data cache in IndexedDB is also used for faster loading.  Server only sends diffs after initial loading.
 
 ** Bulk CSV import
 You can import many words defined in a CSV file.  Can choose =,= (comma), =;= (semi-colon) or =\t= (tab) as delimiters.

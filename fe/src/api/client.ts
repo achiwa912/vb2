@@ -4,9 +4,41 @@ import router from '@/router/index.ts'
 import { useUserStore } from '@/stores/user'
 import { getCsrf } from '@/utils/utils'
 
+const TIMEOUT_MS = 5_000
+const SLOW_TIMEOUT_MS = 60_000
+
+const isSlowPath = (url: string) =>
+  /\/api\/import(csv)?(\/|$|\?)/.test(url)
+
+const fetchWithTimeout: typeof fetch = async (input, init = {}) => {
+  const url =
+    typeof input === 'string' ? input
+      : input instanceof URL ? input.href
+      : input.url
+
+  const ms = isSlowPath(url) ? SLOW_TIMEOUT_MS : TIMEOUT_MS
+  
+  const ctrl = new AbortController()
+  const timer = setTimeout(
+    () => ctrl.abort(new DOMException('timeout', 'TimeoutError')),
+    ms,
+  )
+  const caller = init.signal
+  if (caller) {
+    if (caller.aborted) ctrl.abort(caller.reason)
+    else caller.addEventListener('abort', () => ctrl.abort(caller.reason), { once: true })
+  }
+  try {
+    return await fetch(input, { ...init, signal: ctrl.signal })
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export const client = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_BASE_URL,
   credentials: "include",
+  fetch: fetchWithTimeout,
 })
 
 const authMiddleware: Middleware = {

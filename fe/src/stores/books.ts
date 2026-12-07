@@ -299,6 +299,13 @@ export const useBooksStore = defineStore('books', () => {
       isLoading.value++
       // push to server -- many could change before & after
       try {
+	console.log('SYNC', {
+	  bookId: targetId,
+	  clientCursor: clientCursor.value,
+	  //cacheClientCursor: /* read cr for this book */,
+	  pushedCount: pushed.length,
+	  hasPend: hasPend.value.has(targetId),
+	})
 	const res = await client.POST('/api/sync/{id}', {
 	  params: { path: { id: targetId } },
 	  body: { practices: pushed, server_cursor: sCur },
