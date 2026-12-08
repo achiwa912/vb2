@@ -10,14 +10,10 @@ vocaBull 2 (vb2) is a lightweight and fast flashcard web app for vocabulary buil
 
 * Features
 ** Hybrid learning method
-- *Shifting Learning Window (SLW)* — frequency-based repetition for words you are actively learning
-- *Lenient SRS* — time-based scheduling for words you have marked as memorized
-  - *No "due debt"* — skipping days or weeks does not flood you with overdue reviews
-
-*** SLW
+*** SLW (Shifting Leaning Window)
 With SLW, you'll see the same word once every 5 words until you think you memorize it.  Then, you'll see it again after 9 more words.  If you still remember the word, the word is deemed as memorized and becomes 'review' state, in which SRS kicks in and controls review scheduling.
 
-*** SRS
+*** SRS (Spaced-Repetition Software/System)
 In 'review' state, you'll see a word the next day, then 2 days later, then 4 (=2x2) days later, 8 (=4x2) days, 16 (=8x2), 32 (=16x2), 64(=32x2), and so forth.  If the word is easy for you, it may be initially 2 days later, then 6 (=2x3) days, 18 (=6x3) days, 54 (=18x3) days, etc.  This increasing review period is the power of SRS, eliminating unnecessary/inefficient reviews.
 
 *** Lenient SRS
@@ -29,15 +25,15 @@ This is convenient if you can't commit to practicing every day.  vb2 understands
 ** Support both PC and mobile devices
 - Optimized for small and big screens
   - swipe actions on mobile
-  - keyboard-only operations on PC
+  - keyboard-only operations on PC (in addition to mouse operations)
 
 You don't have to choose one.  All data is stored in the central server.  Transition between mobiles device and PC is seamless.  Just don't forget to navigate back to the top (book-list) page to push progress to the server before switching to a different device.
 
 ** Learn with voice
 vb2 will pronounce words, definitions and sample sentences for you with browser's [[https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis][SpeechSynthesis]] capabilities.  Autoplay-mode reduces clicking/tapping speak buttons.
 
-** Auto offline mode
-As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached decks without network connection.  vb2 even survives reloads without network connection.
+** Offline mode
+As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached books (=decks) without network connection.  vb2 even survives reloads without network connection.
 - cache storage for js, css, etc.
 - web storage for book list, book snapshot and session
 - IndexedDB for words and progress
@@ -208,6 +204,27 @@ Configured github actions to automatically run lints (eslint/ruff) and tests (fe
   - JWT stored in HttpOnly cookie and csrf token in cookie & X-CSRF-TOKEN header
 - Rate limiting the auth endpoint with Flask-Limiter (10/min)
 
+* Lightweight
+vb2 is very lightweight both in terms of browser memory consumption and data transfer over network.
+
+*** Memory consumption in a browser tab
+Firefox on MacOS > Developer Tool > Memory showed when a book with 464 words was opened:
+| total  | objects | strings | domNode | scripts | other  |
+|--------+---------+---------+---------+---------+--------|
+| 5.63MB | 2MiB    | 702KiB  | 887KiB  | 702KiB  | 644KiB |
+
+*** Network data transfer
+Firefox on MacOS > Developer Tool > Network showed when opening a book with 109 words:
+| Transferred | Size   |
+|-------------+--------|
+| 6.12kB      | 5.79kB |
+In this case, all 109 words and 10 practices (progress) data was transferred.
+
+When opening the same book again, it was:
+| Transferred | Size |
+|-------------+------|
+| 696B        | 360B |
+The size was dramatically reduced because vb2 caches words and practices.  vb2 transfers only diffs.
 
 * Roadmap/backlog
 - Stabilize alpha
