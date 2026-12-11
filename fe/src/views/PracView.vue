@@ -297,33 +297,41 @@ const speakTts = (txt: string) => {
   speakTimer = window.setTimeout(() => {
     speakTimer = null
     const utterance = new SpeechSynthesisUtterance(txt)
-    utterance.lang = 'en-US'
+    //utterance.lang = 'en-US'
     utterance.rate = 1.1
-
-    const preferredFemaleVoices = [
-      'Microsoft EmmaMultilingual Online (Natural) - English (United States)',
-      'Google US English', // Chrome Desktop
-      'Ava', 'Zoe', // Apple
-      'Karen', 'Samantha', 'Tessa',
-      'Microsoft Zira',
-      'Microsoft Jenny Online (Natural) - English (United States)',
-      'Microsoft Aria Online (Natural) - English (United States)',
-    ]
 
     const availableVoices = voices.value.length > 0
 						? voices.value
 						: window.speechSynthesis.getVoices()
 
-    const bestVoice =
-      availableVoices.find(v => preferredFemaleVoices.includes(v.name)) ||
-      availableVoices.find(v => preferredFemaleVoices.some(p => v.name.includes(p)))
+    const englishVoices = availableVoices.filter(v => v.lang.startsWith('en-US') || v.lang.startsWith('en-GB') || v.lang.startsWith('en'))
 
+    const qualityKeywords = ['Natural', 'Neural', 'Premium', 'Enhanced', 'Festival', 'Pico', 'Google US English']
+
+    let bestVoice = null
+    for (const keyword of qualityKeywords) {
+      bestVoice = englishVoices.find(v => v.name.includes(keyword))
+      if (bestVoice) break
+    }
+
+    if (!bestVoice) {
+      bestVoice = englishVoices[0] || null
+      if (bestVoice) {
+	// console.warn('[speakTts] No high-quality voice found, falling back to:', bestVoice.name)
+	console.log('[speakTts] No high-quality voice found, falling back to:', bestVoice.name, bestVoice.lang)
+	console.log('[speakTts] voices=', availableVoices.map(v => v.name))
+      }
+    } else {
+      console.log('[speakTts] bestVoice:', bestVoice.name, bestVoice.lang)
+    }
+    
     if (bestVoice) {
       utterance.voice = bestVoice
       utterance.voice = bestVoice
       utterance.lang = bestVoice.lang
     } else {
-      console.warn('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
+      //console.warn('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
+      console.log('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
     }
 
     //console.log('voice', utterance.voice)
@@ -461,11 +469,6 @@ onMounted(async () => {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.onvoiceschanged = loadVoices
   }
-  // if (await booksStore.syncBook() == 'ok') {
-  //   booksStore.updateSnapshot()
-  // } else {
-  //   booksStore.loadCacheBook() // +await
-  // }
   booksStore.updateSnapshot()
   booksStore.updateDueCounters()
   engine.recomputeIntroTracking()
