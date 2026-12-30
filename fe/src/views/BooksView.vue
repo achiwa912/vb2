@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, useTemplateRef } from 'vue'
 import { previousPath } from '@/router'
+import { useUserStore } from '@/stores/user'
 import { useBooksStore } from '@/stores/books'
 import type { components } from '@/types/api'
-import { SquarePen, Download, Upload, Search, Plus } from '@lucide/vue'
+import { SquarePen, Download, Languages, Upload, Search, Plus } from '@lucide/vue'
 import Navbar from '@/components/Navbar.vue'
 //import ToastContainer from '@/components/ToastContainer.vue'
+import LangSelect from '@/components/LangSelect.vue'
 import { useRouter } from 'vue-router'
 import { formatDate } from '@/utils/utils'
 import { client } from '@/api/client'
@@ -13,18 +15,23 @@ import { toastRef } from '@/lib/toast'
 
 type BookSchema = components['schemas']['BookSchema']
 type ImportCsvResp = components['schemas']['ImportCsvResp']
+type LangSchema = components['schemas']['LangSchema']
 
+const userStore = useUserStore()
 const booksStore = useBooksStore()
 const router = useRouter()
 const modalRef = ref<HTMLDialogElement | null>(null)
 //const toastRef = ref<InstanceType<typeof ToastContainer> | null>(null)
 const selectedBook = ref<BookSchema | null>(null)
+const selectedLangWord = ref<LangSchema | null>(null)
+const selectedLangDef = ref<LangSchema | null>(null)
 const isNew = ref<boolean>(false)
 const bookName = ref<string>('')
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const fileInputRef2 = ref<HTMLInputElement | null>(null)
 const importModalRef = ref<HTMLDialogElement | null>(null)
 const importResults = ref<ImportCsvResp | null>(null)
+const langSelectRef = useTemplateRef('langSelect')
 
 const searchQuery = ref('')
 type SortKey = 'recent' | 'name' | 'edited'
@@ -41,10 +48,14 @@ const openModal = (book: BookSchema | null) => {
     selectedBook.value = book
     isNew.value = false
     bookName.value = book.name
+    selectedLangWord.value = book.langrate_word
+    selectedLangDef.value = book.langrate_def
   } else {
     selectedBook.value = null
     isNew.value = true
     bookName.value = ''
+    selectedLangWord.value = null
+    selectedLangDef.value = null
   }
   modalRef.value?.showModal()
 }
@@ -56,14 +67,14 @@ const closeModal = () => {
 const updateBook = async () => {
   console.log(`updateBook called!: ${bookName.value}`)
   if (selectedBook.value) {
-    const resp = await booksStore.editBook(bookName.value, selectedBook.value.id)
+    const resp = await booksStore.editBook(bookName.value, selectedBook.value.id, selectedLangWord.value, selectedLangDef.value)
     if (resp.status == 200) {
       toastRef.value?.showAlert(`Updated book: ${bookName.value}`, 'success')
     } else {
       toastRef.value?.showAlert(`Failed updating book: ${bookName.value}. ${resp.message} (${resp.status})`, 'error')
     }
   } else {
-    const resp = await booksStore.addBook(bookName.value)
+    const resp = await booksStore.addBook(bookName.value, selectedLangWord.value, selectedLangDef.value)
     if (resp.status == 200) {
       toastRef.value?.showAlert(`Added book: ${bookName.value}`, 'success')
     } else {
@@ -242,11 +253,8 @@ const isSearching = computed(() => searchQuery.value.trim().length > 0)
 const isEmpty = computed(() => booksStore.books.length === 0)
 
 onMounted(async () => {
-  //console.log('BooksView onMounted1', [...booksStore.hasPend])
   await booksStore.syncPendAll()  // Cleanup snapshot logs and update cache
-  //console.log('BooksView onMounted1.1', [...booksStore.hasPend])
   await booksStore.createHasPend()
-  //console.log('BooksView onMounted2', [...booksStore.hasPend])
   booksStore.words = []
   booksStore.pracs = []
   booksStore.activeBookId = null
@@ -302,6 +310,7 @@ handlers.help = () => showHelp()
 
 <template>
   <Navbar>
+    <li><div @click="langSelectRef?.openLangListModal()"><Languages />Languages</div></li>
     <input ref="fileInputRef2" type="file" accept=".csv, .tsv, text/csv, text/tab-separated-values" class="hidden-input" @change="importCsv" />
     <li><div @click="triggerImportCsv"><Upload />Import CSV</div></li>
     <input ref="fileInputRef" type="file" accept=".json,application/json" class="hidden-input" @change="importAll" />
@@ -493,6 +502,18 @@ handlers.help = () => showHelp()
             <span class="label-text font-medium text-xs uppercase tracking-wider text-base-content/70">Book Name</span>
           </label>
           <input v-model="bookName" type="text" placeholder="eg. book1" class="input input-bordered w-full rounded-xl focus:input-primary transition-all duration-200" required />
+	  <label class="label py-1 mt-2">
+	    <span class="label-text font-medium text-xs uppercase tracking-wider text-base-content/70">Language - word&sample</span>
+	  </label>
+	  <select v-model="selectedLangWord" class="select w-full">
+	    <option v-for="lang in userStore.langs" :key="lang.lang" :value="lang">{{ userStore.langStr(lang.lang) }}</option>
+	  </select>
+	  <label class="label py-1 mt-2">
+	    <span class="label-text font-medium text-xs uppercase tracking-wider text-base-content/70">Language - definition</span>
+	  </label>
+	  <select v-model="selectedLangDef" class="select w-full">
+	    <option v-for="lang in userStore.langs" :key="lang.lang" :value="lang">{{ userStore.langStr(lang.lang) }}</option>
+	  </select>
 	</div>
 
 	<!-- Action Buttons inside the form -->
@@ -564,6 +585,8 @@ handlers.help = () => showHelp()
     </form>
   </dialog>
 
+  <LangSelect ref="langSelect" />
+  
 </template>
 
 <style scoped>

@@ -23,7 +23,7 @@ const handleCredentialResponse = async (response: { credential: string }) => {
     const data = await res.json()
     if (res.ok) {
       console.log('Successfully logged in!', data)
-      userStore.setUser(data)
+      await userStore.setUser(data)
       if (route.query.redirect) {
 	router.push(route.query.redirect as string)
       } else {

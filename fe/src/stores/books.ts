@@ -10,6 +10,7 @@ type BookSchema = components['schemas']['BookSchema']
 type WordSchema = components['schemas']['WordSchema']
 type PracticeSchema = components['schemas']['PracticeSchema']
 type PracDir = components['schemas']['PracDir']
+type LangSchema = components['schemas']['LangSchema']
 
 export interface LogRecord {
   prac: PracticeSchema
@@ -76,7 +77,7 @@ export const useBooksStore = defineStore('books', () => {
 
   function prepDemo() {
     reset()
-    books.value.push({id: 1, name: "demo1", user_id: -1, last_edited: null, dw_last_practiced: null, wd_last_practiced: null})
+    books.value.push({id: 1, name: "demo1", user_id: -1, langrate_word: null, langrate_def: null, last_edited: null, dw_last_practiced: null, wd_last_practiced: null})
     words.value.push({id: 1, book_id: 1, word: "electoral", definition: "relating to an election", sample: "the electoral system", last_edited: "dummy"})
     words.value.push({id: 2, book_id: 1, word: "hefty", definition: "quite heavy", sample: "He gave the door a hefty kick.", last_edited: "dummy"})
     words.value.push({id: 3, book_id: 1, word: "holistic", definition: "dealing with or treating the whole of something or someone and not just a part", sample: "holistic approaches", last_edited: "dummy"})
@@ -446,12 +447,12 @@ export const useBooksStore = defineStore('books', () => {
     return true
   }
   
-  async function addBook(bookName: string | null): Promise<{ status: number, message: string }> {
+  async function addBook(bookName: string | null, langWord?: LangSchema | null, langDef?: LangSchema | null): Promise<{ status: number, message: string }> {
     if (!bookName) return { status: 404, message: "Book name null" }
     isLoading.value++
     try {
       const { data, error, response } = await client.POST('/api/books', {
-      body: { name: bookName },
+	body: { name: bookName, langrate_word: langWord ?? null, langrate_def: langDef ?? null },
       })
       if (error) {
 	return { status: response.status, message: JSON.stringify(error) }
@@ -465,13 +466,13 @@ export const useBooksStore = defineStore('books', () => {
     }
   }
 
-  async function editBook(bookName: string, book_id: number): Promise<{ status: number, message: string}> {
+  async function editBook(bookName: string, book_id: number, langWord?: LangSchema | null, langDef?: LangSchema | null): Promise<{ status: number, message: string}> {
     if (!bookName) return { status: 999, message: "Book name null" }
     isLoading.value++
     try {
       const { data, error, response } = await client.PATCH('/api/books/{id}', {
 	params: { path: { id: book_id }},
-	body: { name: bookName },
+	body: { name: bookName, langrate_word: langWord ?? null, langrate_def: langDef ?? null },
       })
       if (error) {
 	return { status: response.status, message: error instanceof Error ? error.message : String(error) }

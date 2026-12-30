@@ -2038,6 +2038,124 @@ ALTER TABLE practices ADD COLUMN server_updated DATETIME NOT NULL DEFAULT '1972-
       - need to update import (export ignores)
 
 
+#+begin_src 
+sudo apt install piper-tts-cli speech-dispatcher-piper
+#+end_src
+
+** add tts language to books
+- Currently,
+  - language for tts is fixed to 'en-US'
+  - definition and sample sentence are passed to tts as a single string separated by ';'  --> don't merge for tts
+  - utterance.rate is 1.1 by default
+- User defines his/her language(s)
+  - up to 10
+  - 'en-US', 'en-GB', 'ja-JP', etc.
+    - fall back to 'en', 'ja' if not available on the device
+  - these will show up as candidates
+  - stored in users table; can be JSON, nullable
+    - if null, it's the same as 'en-US' only
+- Each book has language settings
+  - word & sample - choose from user languages
+  - definition - choose from user languages
+  - stored in books table; nullable
+- Device tts settings
+  - user language - choose voice from availability on device, choose rate
+    - narrow down with user language, eg, 'en-US'
+    - option to show all 'en-*'
+    - slow (1.0), normal (1.1), fast (1.2), very fast (1.4)
+  - stored in localStorage
+  - fall back logic important!  it's runtime selection.
+    - exact match list (I don't have this now)
+    - quality keyword (eg, 'Google', 'Enhanced')
+    - language match (eg, 'en-US'; normalize '-')
+    - language startsWith (eg, 'en-'; normalize '-')
+    - set just utterance.lang
+    - utterance.lang = 'en-US' (previous step might cover this by using its default)
+- Default values
+  - user language - 'en-US'
+  - book word & sample - userLanguage[0]
+  - book definition - userLanguage[0]
+  - voice - fallback logic handles this
+  - rate - normal (1.1)
+- DB migration (before git pull; updated 12/22/2026)
+#+begin_src 
+ALTER TABLE users ADD COLUMN langs JSON;
+ALTER TABLE books ADD COLUMN langrate_word JSON;
+ALTER TABLE books ADD COLUMN langrate_def JSON;
+#+end_src
+
+*** endpoint
+/api/langs
+get_langs() for GET and put_langs() for PUT for the user
+receive and return LangsSchema
+        /** LangSchema */
+        LangSchema: {
+            /** Lang */
+            lang: string;
+            /** Rate */
+            rate: number;
+        };
+
+
+*** frontend
+- lang/rate/voice
+  - default
+    - lang('en-US'), rate(1.1(=normal)), voice(null; logic determines)
+  - lang&rate: saved in server for the user
+    - langs setting - langs list per user; his langs
+    - lang setting - lang&rate
+    - book setting - 2 (word(&sample) and def) settings of lang&rate per book
+  - voice: saved in localStorage only for the lang
+    - lang setting
+  - user
+    - lang - [{lang, rate}] - vb2:<user_id>:langs
+    - voice - {lang: voice} - vb2:<user_id>:voices
+  - book
+    - langrate_word/def - live in BookSchema in book list
+|                    | pinia | localStorage | server |
+|--------------------+-------+--------------+--------|
+| langrate           | user  | yes          | yes    |
+| voice              | user  | yes          | no     |
+| book langrate_word | books | yes          | yes    |
+| book langrate_def  | books | yes          | yes    |
+- user.ts - Pinia
+  - userStore.langs - LangSchama | null
+  - userStore.voices - Record<string, string> -> { 'ja-JP', 'Kyoko' }
+  - loadLangs()
+    - GET '/api/langs'
+      - if ok, localStorage.setItem('vb2:<userid>:langs')
+      - if not, read from localStorage
+    - read voices from localStorage('vb2:<userid>:voices')
+  - saveLangs()
+    - PUT '/api/langs'
+      - if not OK, fail
+    - save to localStorage
+  - setUser() - await loadLangs()
+  - loadUser() - await loadLangs()
+  - unsetUser()
+    - Pinia langs = null, voices = {}
+- LangSelect.vue
+  - LangListModal - in navbar menu on BooksView
+    - Add/delete button (no edit because simple)
+    - have langs list
+      - lang (eg, 'ja-JP'), rate (eg, 1.1) each row
+    - Inline selection or a picker (modal?)
+      - radio buttons of a curated list from ['English (US)', 'English (UK)', 'French', 'German', 'Japanese', 'Chinese (Mandarin)', 'Spanish', 'Other']
+      - lang tag input if Other (user can type 'ja-JP')
+        - format validation only (device availability independent)
+    - rate - slow(1.0), normal(1.1). fast(1.2). very fast(1.4)
+    - voice select list; narrow down voices on device with selected langs
+      - in localStorage (and pinia) only
+  - Book - update existing 'add/edit bookmodal' in BooksView
+    - word&sample and def; 2 settings for a book
+    - lang select list from user's lang list in server
+- PracView
+  - Use selected voice(lang) and rate for the book.  if not found:
+    - fall back 1 to lang ('es-MX') with quality keywords
+    - fall back 2 to lang ('es-MX')
+    - fall back 3 to lang category? ('es')
+    - fall back 4 to 'en-US'
+
 
 
 

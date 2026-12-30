@@ -15,6 +15,6 @@ app.use(createPinia())
 app.use(router)
 
 const userStore = useUserStore()
-userStore.loadUser()
+await userStore.loadUser()
 
 app.mount('#app')

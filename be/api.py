@@ -31,17 +31,16 @@ from .schemas import (
     BookPath,
     BookResp,
     BookSchema,
-    CreateBookReq,
     CreateWordReq,
     ExportResp,
     GglAuthReq,
     GglAuthResp,
     ImportCsvReq,
     ImportCsvResp,
+    LangsSchema,
     ListBooksResp,
     ListWordsResp,
     MessageResp,
-    PatchBookReq,
     PatchWordReq,
     PracticeSchema,
     SyncBookReq,
@@ -49,6 +48,7 @@ from .schemas import (
     WordPath,
     WordResp,
     WordSchema,
+    WriteBookReq,
 )
 
 basedir = os.path.abspath(os.path.dirname(__file__))
@@ -233,8 +233,8 @@ MAX_BOOKS = 20
 @app.post("/api/books", responses={200: BookResp, 403: MessageResp})
 @jwt_required()
 def create_book(
-    body: CreateBookReq,
-) -> dict[str, BookResp] | tuple[dict[str, str], int]:
+    body: WriteBookReq,
+) -> tuple[dict[str, object], int] | tuple[dict[str, str], int]:
     user_id = int(get_jwt_identity())
     book_count = (
         db.session.scalar(
@@ -244,19 +244,22 @@ def create_book(
     )
     if book_count >= MAX_BOOKS:
         return {"message": f"Too many books - already have {book_count} books"}, 403
-    b = Book(name=body.name, user_id=user_id)
+    b = Book(
+        name=body.name,
+        user_id=user_id,
+        langrate_word=(
+            body.langrate_word.to_langrate() if body.langrate_word else None
+        ),
+        langrate_def=(body.langrate_def.to_langrate() if body.langrate_def else None),
+    )
     db.session.add(b)
     db.session.commit()
     return BookResp.model_validate({"book": b}).model_dump(mode="json"), 200
 
 
-@app.patch(
-    "/api/books/<int:id>", responses={200: BookResp, 400: MessageResp, 404: MessageResp}
-)
+@app.patch("/api/books/<int:id>", responses={200: BookResp, 404: MessageResp})
 @jwt_required()
-def edit_book(path: BookPath, body: PatchBookReq) -> tuple[dict[str, str], int]:
-    if not body.name:
-        return {"message": "Invalid book name"}, 400
+def edit_book(path: BookPath, body: WriteBookReq) -> tuple[dict[str, object], int]:
     user_id = int(get_jwt_identity())
     b = db.session.execute(
         select(Book).where(Book.id == path.id, Book.user_id == user_id)
@@ -264,6 +267,12 @@ def edit_book(path: BookPath, body: PatchBookReq) -> tuple[dict[str, str], int]:
     if not b:
         return {"message": "Book not found"}, 404
     b.name = body.name
+    if "langrate_word" in body.model_fields_set:
+        b.langrate_word = (
+            body.langrate_word.to_langrate() if body.langrate_word else None
+        )
+    if "langrate_def" in body.model_fields_set:
+        b.langrate_def = body.langrate_def.to_langrate() if body.langrate_def else None
     b.last_edited = datetime.now(UTC)
     db.session.commit()
     return BookResp.model_validate({"book": b}).model_dump(mode="json"), 200
@@ -302,6 +311,36 @@ def list_book_words(path: BookPath) -> tuple[dict[str, str], int]:
         db.session.execute(select(Word).where(Word.book_id == path.id)).scalars().all()
     )
     return ListWordsResp.model_validate({"words": words}).model_dump(mode="json"), 200
+
+
+@app.put("/api/langs", responses={200: LangsSchema, 404: MessageResp})
+@jwt_required()
+def put_langs(
+    body: LangsSchema,
+):
+    user_id = int(get_jwt_identity())
+    user = db.session.execute(
+        select(User).where(User.id == user_id)
+    ).scalar_one_or_none()
+    if not user:
+        return {"message": f"User not found (id={user_id})"}, 404
+    # validation of LangsSchema has been done before coming to put_langs()
+    user.langs = body.model_dump()["langs"]
+    db.session.commit()
+    return {"langs": user.langs}, 200
+
+
+@app.get("/api/langs", responses={200: LangsSchema, 404: MessageResp})
+@jwt_required()
+def get_langs():
+    user_id = int(get_jwt_identity())
+    user = db.session.execute(
+        select(User).where(User.id == user_id)
+    ).scalar_one_or_none()
+    if not user:
+        return {"message": f"User not found (id={user_id})"}, 404
+    # don't validate LangsSchema on GET
+    return {"langs": user.langs or []}, 200
 
 
 @app.post(

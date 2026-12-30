@@ -1,7 +1,9 @@
 from datetime import UTC, datetime
 from enum import Enum
+from typing import TypedDict
 
 from sqlalchemy import (
+    JSON,
     DateTime,
     ForeignKey,
     Integer,
@@ -30,11 +32,19 @@ class Base(MappedAsDataclass, DeclarativeBase):
     pass
 
 
+class LangRate(TypedDict):
+    lang: str
+    rate: float
+
+
 class User(Base):
     id: Mapped[int] = mc(Integer, primary_key=True, init=False)
     sub: Mapped[str] = mc(String(128), unique=True, nullable=False)
     email: Mapped[str] = mc(String(128), unique=True, nullable=False)
     name: Mapped[str] = mc(String(128), nullable=False)
+    langs: Mapped[list[LangRate] | None] = mc(
+        JSON(none_as_null=True), nullable=True, default=None
+    )
     books: Mapped[list["Book"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", init=False
     )
@@ -58,13 +68,16 @@ class Book(Base):
             init=False,
         )
     )
-    wd_last_practiced: Mapped[datetime] = mc(
+    wd_last_practiced: Mapped[datetime | None] = mc(
         DateTime(timezone=True), nullable=True, init=False
     )
-    dw_last_practiced: Mapped[datetime] = mc(
+    dw_last_practiced: Mapped[datetime | None] = mc(
         DateTime(timezone=True), nullable=True, init=False
     )
     user_id: Mapped[int] = mc(ForeignKey("users.id"))
+    # langrate for word and sample sentence
+    langrate_word: Mapped[LangRate | None] = mc(JSON, nullable=True, default=None)
+    langrate_def: Mapped[LangRate | None] = mc(JSON, nullable=True, default=None)
     user: Mapped["User"] = relationship(back_populates="books", init=False)
     words: Mapped[list["Word"]] = relationship(
         back_populates="book", cascade="all, delete-orphan", init=False

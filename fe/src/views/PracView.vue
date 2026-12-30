@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, computed, reactive, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave, useRouter, useRoute } from 'vue-router'
+import type { components } from '@/types/api'
+import { useUserStore } from '@/stores/user'
 import { useBooksStore } from '@/stores/books'
 import { PracEngine } from '@/lib/pracengine'
 import { ThumbsUp, ThumbsDown, SkipForward, Music, Music3, RefreshCw, Check, X, SquarePen, Undo2 } from '@lucide/vue'
@@ -8,8 +10,11 @@ import Navbar from '@/components/Navbar.vue'
 //import ToastContainer from '@/components/ToastContainer.vue'
 import { toastRef } from '@/lib/toast'
 
+type LangSchema = components['schemas']['LangSchema']
+
 const router = useRouter()
 const route = useRoute()
+const userStore = useUserStore()
 const booksStore = useBooksStore()
 //const toastRef = ref<InstanceType<typeof ToastContainer> | null>(null)
 const modalRef = ref<HTMLDialogElement | null>(null)
@@ -42,6 +47,10 @@ const infoRemain = computed(() => engine.getInfoRemain())
 const infoWithin3 = computed(() => engine.getInfoWithin3())
 
 const sessionRemain = computed(() => Math.min(infoRemain.value, engine.getInfoSession()))
+
+const activeBook = computed(() => {
+  return booksStore.books.find(b => b.id === booksStore.activeBookId)
+})
 
 const currentWord = computed(() => {
   if (engine.pracIdx == null) return null
@@ -258,26 +267,105 @@ const ghostEnter = computed(() => prefersReducedMotion.value ? {} : {
 const speakFront = () => {
   if (booksStore.pracDir !== 'dw') {
     if (currentWord.value?.word) {
-      speakTts(currentWord.value.word)
+      speakTts(currentWord.value.word, activeBook.value?.langrate_word)
     }
   } else {
     if (currentWord.value?.definition) {
-      speakTts(currentWord.value.definition)
+      speakTts(currentWord.value.definition, activeBook.value?.langrate_def)
     }
   }
 }
 
-const speakRest = () => {
-  let sentence = ''
-  if (booksStore.pracDir !== 'dw') {
-    sentence = currentWord.value?.definition + '; ' + currentWord.value?.sample
-  } else {
-    sentence = currentWord.value?.word + '; ' + currentWord.value?.sample
+const pickVoice = (lang?: LangSchema | null): SpeechSynthesisVoice | null => {
+  const availableVoices = window.speechSynthesis.getVoices()   // always fresh \u2014 no stale cache
+  const want = (lang?.lang ?? 'en-US').replace('_', '-').toLowerCase()
+  const wantPrimary = want.split('-')[0]
+
+  const matchingVoices = availableVoices.filter(
+    v => v.lang.replace('_', '-').toLowerCase().split('-')[0] === wantPrimary
+  )
+
+  // 1) user preference, only if it matches the language
+  const preferredName = lang?.lang ? (userStore.voices[lang?.lang] ?? null) : null
+  let bestVoice = preferredName
+		? matchingVoices.find(v => v.name === preferredName)
+		: null
+
+  // 2) quality keywords within the matching language
+  if (!bestVoice) {
+    const qualityKeywords = ['Enhanced', 'Premium', 'Natural', 'Neural', 'Google']
+    for (const kw of qualityKeywords) {
+      bestVoice = matchingVoices.find(v => v.name.includes(kw))
+      if (bestVoice) break
+    }
   }
-  if (sentence) {
-    speakTts(sentence)
+
+  // 3) any voice in that language
+  if (!bestVoice) bestVoice = matchingVoices[0] ?? null
+
+  if (bestVoice) {
+    //console.log('[pickVoice] using:', bestVoice.name, bestVoice.lang)
+  } else {
+    //console.log('[pickVoice] none for', lang?.lang, 'available:', availableVoices.map(v => `${v.name} (${v.lang})`))
+  }
+  return bestVoice
+}
+
+const speakQueue = (parts: { txt?: string | null, lang: LangSchema | null | undefined }[]) => {
+  if (!('speechSynthesis' in window)) return
+  if (speakTimer !== null) { window.clearTimeout(speakTimer); speakTimer = null }
+  window.speechSynthesis.cancel()
+
+  const queue = parts.filter(p => p.txt && p.txt.trim())
+  if (queue.length === 0) return
+
+  const speakNext = (i: number) => {
+    if (i >= queue.length) return
+    const item = queue[i]
+    if (!item) return
+    const { txt, lang } = item
+
+    const utterance = new SpeechSynthesisUtterance(txt!)
+    utterance.rate = userStore.getRate(lang?.lang) ?? 1.1
+    //console.log('queue', lang?.rate, utterance.rate)
+
+    const bestVoice = pickVoice(lang)
+    if (bestVoice) {
+      utterance.lang = bestVoice.lang
+      utterance.voice = bestVoice
+    } else {
+      utterance.lang = lang?.lang ?? 'en-US'
+    }
+
+    console.log('[speakQueue] about to speak \u2192',
+		'voice:', utterance.voice?.name ?? '(none)',
+		'lang:', utterance.lang,
+		'text:', txt!.slice(0, 40))
+
+    utterance.onend = () => speakNext(i + 1)
+    utterance.onerror = () => speakNext(i + 1)
+    window.speechSynthesis.speak(utterance)
+  }
+
+  speakTimer = window.setTimeout(() => {
+    speakTimer = null
+    speakNext(0)
+  }, 150)
+}
+
+const speakRest = () => {
+  if (booksStore.pracDir !== 'dw') {
+    speakQueue([
+      { txt: currentWord.value?.definition, lang: activeBook.value?.langrate_def },
+      { txt: currentWord.value?.sample,     lang: activeBook.value?.langrate_word },
+    ])
+  } else {
+    const sentence = [currentWord.value?.word, currentWord.value?.sample]
+      .filter(Boolean).join('; ')
+    speakQueue([{ txt: sentence, lang: activeBook.value?.langrate_word }])
   }
 }
+
 
 const loadVoices = () => {
   if (!('speechSynthesis' in window)) return
@@ -286,7 +374,7 @@ const loadVoices = () => {
 
 let speakTimer: number | null = null
 
-const speakTts = (txt: string) => {
+const speakTts = (txt: string, lang?: LangSchema | null) => {
   if (!('speechSynthesis' in window) || !txt) return
   if (speakTimer !== null) window.clearTimeout(speakTimer)
   
@@ -297,43 +385,36 @@ const speakTts = (txt: string) => {
   speakTimer = window.setTimeout(() => {
     speakTimer = null
     const utterance = new SpeechSynthesisUtterance(txt)
-    //utterance.lang = 'en-US'
-    utterance.rate = 1.1
+    utterance.lang = lang?.lang ?? 'en-US'
+    utterance.rate = userStore.getRate(lang?.lang) ?? 1.1
+    //console.log('speakTts', lang?.rate, utterance.rate)
 
-    const availableVoices = voices.value.length > 0
-						? voices.value
-						: window.speechSynthesis.getVoices()
+    // const availableVoices = voices.value.length > 0
+    // 						? voices.value
+    // 						: window.speechSynthesis.getVoices()
 
-    const englishVoices = availableVoices.filter(v => v.lang.startsWith('en-US') || v.lang.startsWith('en-GB') || v.lang.startsWith('en'))
-
-    const qualityKeywords = ['Natural', 'Neural', 'Premium', 'Enhanced', 'Festival', 'Pico', 'Google US English']
-
-    let bestVoice = null
-    for (const keyword of qualityKeywords) {
-      bestVoice = englishVoices.find(v => v.name.includes(keyword))
-      if (bestVoice) break
-    }
-
-    if (!bestVoice) {
-      bestVoice = englishVoices[0] || null
-      if (bestVoice) {
-	// console.warn('[speakTts] No high-quality voice found, falling back to:', bestVoice.name)
-	console.log('[speakTts] No high-quality voice found, falling back to:', bestVoice.name, bestVoice.lang)
-	console.log('[speakTts] voices=', availableVoices.map(v => v.name))
-      }
-    } else {
-      console.log('[speakTts] bestVoice:', bestVoice.name, bestVoice.lang)
-    }
-    
+    const bestVoice = pickVoice(lang)
     if (bestVoice) {
       utterance.voice = bestVoice
       utterance.voice = bestVoice
       utterance.lang = bestVoice.lang
+      //const live = window.speechSynthesis.getVoices()
+      //const liveKyoko = live.find(v => v.name === 'Kyoko')
+      // console.log('cached voiceURI:', bestVoice.voiceURI, 'lang:', bestVoice.lang)
+      // console.log('live   voiceURI:', liveKyoko?.voiceURI, 'lang:', liveKyoko?.lang)
+      // console.log('same object?', bestVoice === liveKyoko)      
     } else {
       //console.warn('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
-      console.log('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
+      //console.log('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
+      utterance.lang = lang?.lang ?? 'en-US'
     }
 
+    console.log(
+      '[speakTts] about to speak \u2192',
+      'utterance.voice:', utterance.voice?.name ?? '(none)',
+      'utterance.lang:', utterance.lang,
+      'text:', txt.slice(0, 40)
+    )
     //console.log('voice', utterance.voice)
     window.speechSynthesis.speak(utterance)
   }, 150)  // was 80
@@ -389,16 +470,16 @@ import { useKeyboardShortcuts } from '@/lib/keyshorts'
 type Action = 'okay' | 'onceMore' | 'memorized' | 'flip' | 'playFront' | 'playRest' | 'toggleAutoplay' | 'escape' | 'undo' | 'help'
 
 const shortcuts = [
-    { keys: ['h', '\u2190'],       label: 'Once more' },
-    { keys: ['j', '\u2193'],       label: 'Memorized' },
-    { keys: ['k', '\u2191', '\u2423'],  label: 'Flip' },
-    { keys: ['l', '\u2192'],       label: 'Okay' },
-    { keys: ['n'],            label: 'Play front' },
-    { keys: ['m'],            label: 'Play rest' },
-    { keys: ['A'],            label: 'Autoplay' },
-    { keys: ['Esc'],          label: 'Leave session' },
-    { keys: ['U'],            label: 'Undo' },
-    { keys: ['?'],            label: 'Help' },
+  { keys: ['h', '\u2190'],       label: 'Once more' },
+  { keys: ['j', '\u2193'],       label: 'Memorized' },
+  { keys: ['k', '\u2191', '\u2423'],  label: 'Flip' },
+  { keys: ['l', '\u2192'],       label: 'Okay' },
+  { keys: ['n'],            label: 'Play front' },
+  { keys: ['m'],            label: 'Play rest' },
+  { keys: ['A'],            label: 'Autoplay' },
+  { keys: ['Esc'],          label: 'Leave session' },
+  { keys: ['U'],            label: 'Undo' },
+  { keys: ['?'],            label: 'Help' },
 ]
 
 function resolveAction(event: KeyboardEvent): Action | null {

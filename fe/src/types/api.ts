@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/langs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_langs_api_langs_get"];
+        put: operations["put_langs_api_langs_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/logout": {
         parameters: {
             query?: never;
@@ -178,6 +194,10 @@ export interface components {
             dw_last_practiced: string | null;
             /** Id */
             id: number;
+            /** @default null */
+            langrate_def: components["schemas"]["LangRate"] | null;
+            /** @default null */
+            langrate_word: components["schemas"]["LangRate"] | null;
             /** Last Edited */
             last_edited: string | null;
             /** Name */
@@ -186,11 +206,6 @@ export interface components {
             user_id: number;
             /** Wd Last Practiced */
             wd_last_practiced: string | null;
-        };
-        /** CreateBookReq */
-        CreateBookReq: {
-            /** Name */
-            name: string;
         };
         /** CreateWordReq */
         CreateWordReq: {
@@ -250,6 +265,25 @@ export interface components {
             /** Skipped */
             skipped: number;
         };
+        /** LangRate */
+        LangRate: {
+            /** Lang */
+            lang: string;
+            /** Rate */
+            rate: number;
+        };
+        /** LangSchema */
+        LangSchema: {
+            /** Lang */
+            lang: string;
+            /** Rate */
+            rate: number;
+        };
+        /** LangsSchema */
+        LangsSchema: {
+            /** Langs */
+            langs?: components["schemas"]["LangSchema"][];
+        };
         /** ListBooksResp */
         ListBooksResp: {
             /** Books */
@@ -264,11 +298,6 @@ export interface components {
         MessageResp: {
             /** Message */
             message: string;
-        };
-        /** PatchBookReq */
-        PatchBookReq: {
-            /** Name */
-            name: string;
         };
         /** PatchWordReq */
         PatchWordReq: {
@@ -413,6 +442,15 @@ export interface components {
             /** Word */
             word: string;
         };
+        /** WriteBookReq */
+        WriteBookReq: {
+            /** @default null */
+            langrate_def: components["schemas"]["LangSchema"] | null;
+            /** @default null */
+            langrate_word: components["schemas"]["LangSchema"] | null;
+            /** Name */
+            name: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -502,7 +540,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateBookReq"];
+                "application/json": components["schemas"]["WriteBookReq"];
             };
         };
         responses: {
@@ -677,7 +715,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PatchBookReq"];
+                "application/json": components["schemas"]["WriteBookReq"];
             };
         };
         responses: {
@@ -688,15 +726,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BookResp"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MessageResp"];
                 };
             };
             /** @description Not Found */
@@ -934,6 +963,86 @@ export interface operations {
             };
             /** @description Content Too Large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResp"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorModel"][];
+                };
+            };
+        };
+    };
+    get_langs_api_langs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LangsSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageResp"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValidationErrorModel"][];
+                };
+            };
+        };
+    };
+    put_langs_api_langs_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LangsSchema"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LangsSchema"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
