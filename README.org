@@ -31,6 +31,14 @@ You don't have to choose one.  All data is stored in the central server.  Transi
 
 ** Learn with voice
 vb2 will pronounce words, definitions and sample sentences for you with browser's [[https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis][SpeechSynthesis]] capabilities.  Autoplay-mode reduces clicking/tapping speak buttons.
+- can choose up to 10 languages
+- can choose your favorite voices available on your browser/OS
+- can choose read speed
+- can set two different languages for:
+  - words & sample sentences; and
+  - definitions
+
+The last one is convenient if your flashcards have definitions in your native language.
 
 ** Offline mode
 As a modern Progressive Web App ([[https://web.dev/explore/progressive-web-apps][PWA]]), vb2 supports full offline-mode.  Users can practice cached books (=decks) without network connection.  vb2 even survives reloads without network connection.
