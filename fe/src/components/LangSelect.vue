@@ -98,23 +98,54 @@ defineExpose({
       <div class="flex-1 overflow-y-auto">
 	<!-- language list here -->
 	<div v-for="(lang, idx) in tmpLangs" :key="idx">
-	  <div class="card card-lg card-border bg-base-100  mt-2 hover:bg-base-200 border border-base-300 rounded-3xl px-6 transition-all duration-300 hover:shadow-xl flex">
-	    <div class="flex items-center justify-between my-2">
-	      <span>{{ idx+1 }}</span>
-	      <span>{{ userStore.langStr(lang.lang) }}</span>
-	      <select v-model="tmpVoices[lang.lang]" class="select w-48">
-		<option v-for="voice in langVoices(lang.lang)" :key="voice.voiceURI" :value="voice.name">{{ voice.name }}</option>
-	      </select>
-	      <select v-model="lang.rate" class="select w-24">
-		<option :value="1.0">slow</option>
-		<option :value="1.1">normal</option>
-		<option :value="1.2">fast</option>
-		<option :value="1.4">faster</option>
-	      </select>
-	      <button type="button" @click="delLang(idx)" class="btn btn-circle btn-sm btn-primary btn-outline px-2">✕</button>
+	  <div class="card card-border bg-base-100 mt-2
+                      border border-base-300 rounded-2xl
+                      px-3 sm:px-5 py-2
+                      hover:bg-base-200 transition-all duration-300">
+	    <!-- First row: number, language, delete -->
+	    <div class="flex items-center justify-between gap-2">
+              <span class="text-sm text-base-content/60 w-5">
+		{{ idx + 1 }}
+              </span>
+              <span class="font-medium flex-1 min-w-0 truncate">
+		{{ userStore.langStr(lang.lang) }}
+              </span>
+              <button
+		type="button"
+		@click="delLang(idx)"
+		class="btn btn-circle btn-xs btn-primary btn-outline"
+              >
+		✕
+              </button>
+	    </div>
+	    
+	    <!-- Second row: voice and speed -->
+	    <div class="grid grid-cols-[1fr_auto] gap-2 mt-2">
+              <select
+		v-model="tmpVoices[lang.lang]"
+		class="select select-sm w-full min-w-0"
+              >
+		<option
+		  v-for="voice in langVoices(lang.lang)"
+		  :key="voice.voiceURI"
+		  :value="voice.name"
+		>
+		  {{ voice.name }}
+		</option>
+              </select>
+              <select
+		v-model="lang.rate"
+		class="select select-sm w-24"
+              >
+		<option :value="1.0">Slow</option>
+		<option :value="1.1">Normal</option>
+		<option :value="1.2">Fast</option>
+		<option :value="1.4">Faster</option>
+              </select>
 	    </div>
 	  </div>
-	</div>
+	</div>	
+
 	<!-- picker here -->
 	<div class="flex items-center justify-between mx-2 my-4 gap-2">
 	  <select v-model="selectedLang" class="select">
