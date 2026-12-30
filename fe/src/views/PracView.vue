@@ -64,6 +64,7 @@ const currentWord = computed(() => {
 })
 
 const flipCard = () => {
+  cancelTts()
   engine.isFlipped = !engine.isFlipped
   if (!isAutoplay.value) return
   if (engine.isFlipped) {
@@ -313,13 +314,14 @@ const pickVoice = (lang?: LangSchema | null): SpeechSynthesisVoice | null => {
 
 const speakQueue = (parts: { txt?: string | null, lang: LangSchema | null | undefined }[]) => {
   if (!('speechSynthesis' in window)) return
-  if (speakTimer !== null) { window.clearTimeout(speakTimer); speakTimer = null }
-  window.speechSynthesis.cancel()
+  cancelTts()
+  const myGen = speakGen
 
   const queue = parts.filter(p => p.txt && p.txt.trim())
   if (queue.length === 0) return
 
   const speakNext = (i: number) => {
+    if (myGen !== speakGen) return // cancelled
     if (i >= queue.length) return
     const item = queue[i]
     if (!item) return
@@ -327,7 +329,6 @@ const speakQueue = (parts: { txt?: string | null, lang: LangSchema | null | unde
 
     const utterance = new SpeechSynthesisUtterance(txt!)
     utterance.rate = userStore.getRate(lang?.lang) ?? 1.1
-    //console.log('queue', lang?.rate, utterance.rate)
 
     const bestVoice = pickVoice(lang)
     if (bestVoice) {
@@ -349,6 +350,7 @@ const speakQueue = (parts: { txt?: string | null, lang: LangSchema | null | unde
 
   speakTimer = window.setTimeout(() => {
     speakTimer = null
+    if (myGen !== speakGen) return // aborted before started
     speakNext(0)
   }, 150)
 }
@@ -373,39 +375,38 @@ const loadVoices = () => {
 }
 
 let speakTimer: number | null = null
+let speakGen = 0
+
+const cancelTts = () => {
+  speakGen++
+  if (speakTimer !== null) {
+    window.clearTimeout(speakTimer)
+    speakTimer = null
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.cancel()
+  }
+}
 
 const speakTts = (txt: string, lang?: LangSchema | null) => {
   if (!('speechSynthesis' in window) || !txt) return
-  if (speakTimer !== null) window.clearTimeout(speakTimer)
+  cancelTts()
+  const myGen = speakGen
   
-  window.speechSynthesis.cancel()
-
-  // Defer the speak() to the next macrotask so Chromium doesn't drop it
-  // when it follows cancel() in the same tick.
   speakTimer = window.setTimeout(() => {
     speakTimer = null
+    if (myGen !== speakGen) return
+    
     const utterance = new SpeechSynthesisUtterance(txt)
     utterance.lang = lang?.lang ?? 'en-US'
     utterance.rate = userStore.getRate(lang?.lang) ?? 1.1
-    //console.log('speakTts', lang?.rate, utterance.rate)
-
-    // const availableVoices = voices.value.length > 0
-    // 						? voices.value
-    // 						: window.speechSynthesis.getVoices()
 
     const bestVoice = pickVoice(lang)
     if (bestVoice) {
       utterance.voice = bestVoice
       utterance.voice = bestVoice
       utterance.lang = bestVoice.lang
-      //const live = window.speechSynthesis.getVoices()
-      //const liveKyoko = live.find(v => v.name === 'Kyoko')
-      // console.log('cached voiceURI:', bestVoice.voiceURI, 'lang:', bestVoice.lang)
-      // console.log('live   voiceURI:', liveKyoko?.voiceURI, 'lang:', liveKyoko?.lang)
-      // console.log('same object?', bestVoice === liveKyoko)      
     } else {
-      //console.warn('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
-      //console.log('[speakTts] no preferred voice matched, voices=', availableVoices.map(v => v.name))
       utterance.lang = lang?.lang ?? 'en-US'
     }
 
@@ -415,7 +416,6 @@ const speakTts = (txt: string, lang?: LangSchema | null) => {
       'utterance.lang:', utterance.lang,
       'text:', txt.slice(0, 40)
     )
-    //console.log('voice', utterance.voice)
     window.speechSynthesis.speak(utterance)
   }, 150)  // was 80
 }
@@ -423,6 +423,7 @@ const speakTts = (txt: string, lang?: LangSchema | null) => {
 // 1. When a new card is loaded, reset flip and speak the front (if autoplay on)
 watch(() => booksStore.infoTried, async (id) => {
   if (id == null) return
+  cancelTts()
   engine.isFlipped = false
   if (!isAutoplay.value) return
   await nextTick()
@@ -561,6 +562,9 @@ onMounted(async () => {
 onUnmounted(() => {
   unmounted = true
   mq?.removeEventListener('change', onMqChange)
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    window.speechSynthesis.onvoiceschanged = null
+  }
 })
 
 
