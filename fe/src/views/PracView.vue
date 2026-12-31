@@ -320,38 +320,23 @@ const speakQueue = (parts: { txt?: string | null, lang: LangSchema | null | unde
   const queue = parts.filter(p => p.txt && p.txt.trim())
   if (queue.length === 0) return
 
-  const speakNext = (i: number) => {
-    if (myGen !== speakGen) return // cancelled
-    if (i >= queue.length) return
-    const item = queue[i]
-    if (!item) return
-    const { txt, lang } = item
-
-    const utterance = new SpeechSynthesisUtterance(txt!)
-    utterance.rate = userStore.getRate(lang?.lang) ?? 1.1
-
+  const utterances = queue.map(({ txt, lang }) => {
+    const u = new SpeechSynthesisUtterance(txt!)
+    u.rate = userStore.getRate(lang?.lang) ?? 1.1
     const bestVoice = pickVoice(lang)
     if (bestVoice) {
-      utterance.lang = bestVoice.lang
-      utterance.voice = bestVoice
+      u.lang = bestVoice.lang
+      u.voice = bestVoice
     } else {
-      utterance.lang = lang?.lang ?? 'en-US'
+      u.lang = lang?.lang ?? 'en-US'
     }
-
-    console.log('[speakQueue] about to speak \u2192',
-		'voice:', utterance.voice?.name ?? '(none)',
-		'lang:', utterance.lang,
-		'text:', txt!.slice(0, 40))
-
-    utterance.onend = () => speakNext(i + 1)
-    utterance.onerror = () => speakNext(i + 1)
-    window.speechSynthesis.speak(utterance)
-  }
-
+    return u
+  })
+  
   speakTimer = window.setTimeout(() => {
     speakTimer = null
     if (myGen !== speakGen) return // aborted before started
-    speakNext(0)
+    for (const u of utterances) window.speechSynthesis.speak(u)
   }, 150)
 }
 
